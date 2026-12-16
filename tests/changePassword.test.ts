@@ -48,13 +48,13 @@ describe('change password', () => {
     it.each([
         ['wrong', { currentPassword: 'not-my-password', newPassword: NEW_PASSWORD }],
         ['missing', { newPassword: NEW_PASSWORD }],
-    ])('returns 403 and changes nothing when the current password is %s', async (_, body) => {
+    ])('returns 400 and changes nothing when the current password is %s', async (_, body) => {
         const { accessToken } = await signIn();
         const before = await storedHash();
 
         const res = await changePassword(accessToken, body);
 
-        expect(res.status).toBe(403);
+        expect(res.status).toBe(400);
         expect(res.text).toBe('Current password is incorrect');
         expect(await storedHash()).toBe(before);
     });

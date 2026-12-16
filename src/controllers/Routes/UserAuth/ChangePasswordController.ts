@@ -30,8 +30,8 @@ export default class ChangePasswordController extends RouteController {
 
             // bcrypt.compare throws on a missing value, so check the type first
             if (!user || typeof currentPassword !== 'string' || !await bcrypt.compare(currentPassword, user.password)) {
-                logger.warn({ userID, status: 403 }, `user '${userID}' failed changing password: current password is incorrect`);
-                return this.res.status(403).send('Current password is incorrect');
+                logger.warn({ userID, status: 400 }, `user '${userID}' failed changing password: current password is incorrect`);
+                return this.res.status(400).send('Current password is incorrect');
             }
 
             const password = await bcrypt.hash(newPassword, 10);
