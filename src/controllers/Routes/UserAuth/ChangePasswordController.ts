@@ -35,7 +35,7 @@ export default class ChangePasswordController extends RouteController {
             }
 
             const password = await bcrypt.hash(newPassword, 10);
-            await usersCollection.updateOne({ _id: user._id }, { $set: { password }});
+            await usersCollection.updateOne({ _id: user._id }, { $set: { password }, $unset: { mustChangePassword: "" }});
             await revokeAllForUser(user._id, new ObjectId(sid));
 
             logger.info({ userID, status: 204 }, `user '${userID}' changed password successfully`);

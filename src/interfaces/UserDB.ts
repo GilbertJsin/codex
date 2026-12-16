@@ -8,5 +8,6 @@ export default interface UserDB {
     settings: UserSettings,
     campaigns: ObjectId[],
     characters: ObjectId[],
-    isAdmin: boolean
+    isAdmin: boolean,
+    mustChangePassword?: boolean
 }
