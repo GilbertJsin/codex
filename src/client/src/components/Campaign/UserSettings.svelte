@@ -6,11 +6,13 @@
     import type UserSettings from '../../interfaces/UserSettings';
     import { accessToken, user } from '../../stores';
     import SimpleButton from '../SimpleButton.svelte';
+    import ChangePassword from './ChangePassword.svelte';
     // @ts-ignore
     import { HsvPicker } from 'svelte-color-picker';
     import axios from 'axios';
 
     export let open: boolean;
+    let openChangePassword = false;
     let settingsEditObj: UserSettings = { pfpID: $user.settings.pfpID, pfpColor: $user.settings.pfpColor };
 
     const logoutUser = async () => {
@@ -53,6 +55,11 @@
         open = false;
     }
     
+    const showChangePassword = () => {
+        closeSettings();
+        openChangePassword = true;
+    }
+
     // https://stackoverflow.com/a/5623914/13222140
     const rgbToHex = (r: number, g: number, b: number) => {
         return ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
@@ -98,6 +105,7 @@
             </user-tag>
         </div>
         <div class="settings-buttons">
+            <SimpleButton value='Change password' icon='mdi:lock-reset' iconClass="big-icon" type='default' onClickFn={() => showChangePassword()}></SimpleButton>
             <SimpleButton value='Logout' icon='mdi:logout' iconClass="big-icon" type='delete' onClickFn={() => logoutUser()}></SimpleButton>
             <SimpleButton value='Sign out everywhere' icon='mdi:logout' iconClass="big-icon" type='delete' onClickFn={() => logoutEverywhere()}></SimpleButton>
             <SimpleButton value='' icon='mdi:close' iconClass="big-icon" type='default' onClickFn={() => closeSettings()}></SimpleButton>
@@ -105,6 +113,8 @@
         </div>
     </settings-content>
 </Dialog>
+
+<ChangePassword bind:open={openChangePassword}></ChangePassword>
 
 
 <style>
@@ -213,7 +223,15 @@
     .settings-buttons { grid-area: settings-buttons;
         display: flex;
         justify-content: center;
+        flex-wrap: wrap;
         gap: 0.5em;
+    }
+
+    /* SimpleButton is full width by default, which would put each one on its own wrapped line */
+    .settings-buttons :global(simple-button) {
+        flex: 1 1 auto;
+        width: auto;
+        padding: 0.2em 0.75em;
     }
 
     ::-webkit-scrollbar {
