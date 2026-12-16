@@ -91,7 +91,14 @@
         username = password = passwordCheck = ""; 
     }
 
+    const handleKeydown = (event: KeyboardEvent) => {
+        if (event.key !== 'Enter' || loginInProgress || registerInProgress) return;
+        loginActive ? loginUser() : registerNewUser();
+    }
+
 </script>
+
+<svelte:window on:keydown={handleKeydown} />
 
 
 <auth-main>
