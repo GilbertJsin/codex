@@ -3,9 +3,11 @@ import { getCollection } from "../../../db/Mongo";
 import UserDB from "../../../interfaces/UserDB";
 import RouteController from "../RouteController";
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import { Response } from "express";
 import logger from "../../../logger";
+import { createSession } from "../../../services/sessions";
+import { signAccessToken } from "../../../util/accessToken";
+import { setRefreshCookie } from "../../../util/refreshCookie";
 
 export default class SignInController extends RouteController {
     
@@ -35,20 +37,9 @@ export default class SignInController extends RouteController {
                 return this.res.status(403).send('Login failed.');
             }
 
-            if ( !process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET) {
-                logger.error({ username, status: 403 }, `JWT secrets were not found in .env file`);
-                return this.res.status(403).send('Login failed.');
-            }
-
-            // signing new jwt refresh and access tokens
-            const body = { _id: user._id, username: user.username };
-            const refreshToken = jwt.sign({ user: body }, process.env.JWT_REFRESH_SECRET, { expiresIn: '2y' });
-            const accessToken = jwt.sign({ user: body }, process.env.JWT_SECRET, { expiresIn: '600s' });
-
-            this.res.setHeader('Set-Cookie', `_refresh_token=${refreshToken}; HttpOnly; SameSite=Lax; max-age=63072000;`);
-            
-            // add new refresh token to the db
-            await usersCollection.updateOne({_id: user._id}, {$set: {refresh_token: refreshToken}});
+            const { sessionId, token } = await createSession(user._id, this.req.get('user-agent') ?? '');
+            const accessToken = signAccessToken(user, sessionId);
+            setRefreshCookie(this.res, token);
 
             logger.info({ username, status: 200 }, `user '${username}' login success`);
             return this.res.status(200).json({ accessToken });

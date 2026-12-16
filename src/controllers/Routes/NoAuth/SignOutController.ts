@@ -1,32 +1,22 @@
 import { Response } from "express";
-import { Collection, Document } from "mongodb";
-import { getCollection } from "../../../db/Mongo";
 import RouteController from "../RouteController";
-import jwt from 'jsonwebtoken';
 import logger from "../../../logger";
+import { revokeSession } from "../../../services/sessions";
+import { clearRefreshCookie } from "../../../util/refreshCookie";
 
 export default class SignOutController extends RouteController {
 
     public async handleRequest(): Promise<Response | void> {
         try {
-            const refreshToken = this.req.cookies._refresh_token;
-            const decodedToken = <jwt.JwtPayload> jwt.decode(refreshToken);
-            const username = decodedToken.user.username;
-
-            logger.info({ username }, `user '${username}' attempting to logout`);
-
-            // resets refresh token
-            const usersCollection = <Collection<Document>> await getCollection('users');
-            await usersCollection.updateOne({username: username}, {$set: {refresh_token: ""}});
-            
-            this.res.clearCookie('_refresh_token');
-            logger.info({ username, status: 200 }, `user '${username}' logout success`);
-            return this.res.status(200).end();
+            const refreshToken = this.req.cookies?._refresh_token;
+            if (refreshToken) await revokeSession(refreshToken);
         }
-
         catch (error) {
-            logger.warn({ error }, `user logout failed`);
-            return this.res.status(500).send('Signout failed');
+            // still clear the cookie below; the session expires on its own
+            logger.warn({ error }, `revoking session on logout failed`);
         }
+
+        clearRefreshCookie(this.res);
+        return this.res.status(200).end();
     }
 }

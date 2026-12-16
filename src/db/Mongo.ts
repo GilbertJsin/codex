@@ -163,6 +163,16 @@ export const migrateAdminFlag = async() => {
     }
 }
 
+// Refresh tokens now live in the sessions collection; removes the old per-user field.
+export const migrateRemoveRefreshToken = async() => {
+    try {
+        const usersCollection = <Collection<Document>> await getCollection('users');
+        await usersCollection.updateMany({'refresh_token': {$exists : true}}, {$unset: {'refresh_token': ""}});
+    } catch (error) {
+        logger.error({ error }, 'refresh_token removal migration failed');
+    }
+}
+
 export async function setUpDB() {
     await initConnection(<string>process.env.MONGO_URL);
     const db = await getDb(process.env.MONGO_INITDB_DATABASE);
@@ -171,9 +181,17 @@ export async function setUpDB() {
     await createCollectionIfNotExists("invites", db);
     await createCollectionIfNotExists("characters", db);
     await createCollectionIfNotExists("monsters", db);
+    await createCollectionIfNotExists("sessions", db);
     // createCollectionIfNotExists only adds the index to a brand-new collection; this makes sure older DBs have it too
     await db.collection("users").createIndex({ "username": 1 }, { unique: true });
+    const sessions = db.collection("sessions");
+    await sessions.createIndex({ "tokenHash": 1 }, { unique: true });
+    await sessions.createIndex({ "previousTokenHash": 1 });
+    await sessions.createIndex({ "userId": 1 });
+    // TTL cleanup runs about once a minute, so queries in services/sessions.ts still check expiresAt themselves
+    await sessions.createIndex({ "expiresAt": 1 }, { expireAfterSeconds: 0 });
     await migrateAdminFlag();
+    await migrateRemoveRefreshToken();
     // await fixMissingMonstersArrays();
     await fixMissingSystem();
 }

@@ -3,6 +3,7 @@ export type UserJwt = {
       _id: string,
       username: string
     },
+    sid?: string,
     iat: number,
     exp: number
 }

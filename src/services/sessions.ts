@@ -1,0 +1,92 @@
+import { createHash, randomBytes } from "crypto";
+import { ObjectId } from "mongodb";
+import { getDb } from "../db/Mongo";
+import SessionDB from "../interfaces/SessionDB";
+
+export const SESSION_TTL_DAYS = 90;
+export const ROTATION_GRACE_SECONDS = 30;
+
+export interface RotatedSession {
+    sessionId: ObjectId,
+    userId: ObjectId,
+    // null means "issue an access token but leave the refresh cookie unchanged":
+    // the caller used the previous token inside the grace window, and the current token was already handed out.
+    token: string | null
+}
+
+const sessionsCollection = async () =>
+    (await getDb(process.env.MONGO_INITDB_DATABASE)).collection<SessionDB>("sessions");
+
+const expiryFrom = (now: Date) => new Date(now.getTime() + SESSION_TTL_DAYS * 24 * 60 * 60 * 1000);
+
+export const hashToken = (token: string): string =>
+    createHash("sha256").update(token).digest("hex");
+
+export const generateToken = (): string =>
+    randomBytes(32).toString("base64url");
+
+// Only the hash is stored; the raw token goes back to the caller once.
+export const createSession = async (userId: ObjectId, userAgent: string) => {
+    const sessions = await sessionsCollection();
+    const token = generateToken();
+    const now = new Date();
+
+    const { insertedId } = await sessions.insertOne({
+        _id: new ObjectId(),
+        userId,
+        tokenHash: hashToken(token),
+        previousTokenHash: null,
+        rotatedAt: null,
+        createdAt: now,
+        lastUsedAt: now,
+        expiresAt: expiryFrom(now),
+        userAgent,
+    });
+
+    return { sessionId: insertedId, token };
+};
+
+export const rotateSession = async (token: string): Promise<RotatedSession | null> => {
+    const sessions = await sessionsCollection();
+    const hash = hashToken(token);
+    const now = new Date();
+
+    const newToken = generateToken();
+    const rotated = await sessions.findOneAndUpdate(
+        { tokenHash: hash, expiresAt: { $gt: now } },
+        { $set: {
+            tokenHash: hashToken(newToken),
+            previousTokenHash: hash,
+            rotatedAt: now,
+            lastUsedAt: now,
+            expiresAt: expiryFrom(now),
+        } },
+    );
+    if (rotated.value) return { sessionId: rotated.value._id, userId: rotated.value.userId, token: newToken };
+
+    // The token was just rotated away (e.g. another tab refreshed first). Don't rotate again:
+    // the current token is already with the winning tab, so only record the use.
+    const graceCutoff = new Date(now.getTime() - ROTATION_GRACE_SECONDS * 1000);
+    const graced = await sessions.findOneAndUpdate(
+        { previousTokenHash: hash, rotatedAt: { $gte: graceCutoff }, expiresAt: { $gt: now } },
+        { $set: { lastUsedAt: now } },
+    );
+    if (graced.value) return { sessionId: graced.value._id, userId: graced.value.userId, token: null };
+
+    return null;
+};
+
+export const revokeSession = async (token: string): Promise<void> => {
+    const sessions = await sessionsCollection();
+    const hash = hashToken(token);
+    const graceCutoff = new Date(Date.now() - ROTATION_GRACE_SECONDS * 1000);
+    await sessions.deleteOne({ $or: [
+        { tokenHash: hash },
+        { previousTokenHash: hash, rotatedAt: { $gte: graceCutoff } },
+    ] });
+};
+
+export const revokeAllForUser = async (userId: ObjectId, exceptSessionId?: ObjectId): Promise<void> => {
+    const sessions = await sessionsCollection();
+    await sessions.deleteMany(exceptSessionId ? { userId, _id: { $ne: exceptSessionId } } : { userId });
+};

@@ -24,6 +24,17 @@
         }
     }
 
+    const logoutEverywhere = async () => {
+        try {
+            await axios.post('/api/auth/signout-all');
+            accessToken.set(undefined);
+            replace('/auth');
+        }
+        catch (err) {
+            console.log(err);
+        }
+    }
+
     const saveSettings = async () => {
         try {
             await axios.post('/api/change-user-settings', {
@@ -88,6 +99,7 @@
         </div>
         <div class="settings-buttons">
             <SimpleButton value='Logout' icon='mdi:logout' iconClass="big-icon" type='delete' onClickFn={() => logoutUser()}></SimpleButton>
+            <SimpleButton value='Sign out everywhere' icon='mdi:logout' iconClass="big-icon" type='delete' onClickFn={() => logoutEverywhere()}></SimpleButton>
             <SimpleButton value='' icon='mdi:close' iconClass="big-icon" type='default' onClickFn={() => closeSettings()}></SimpleButton>
             <SimpleButton value='Save' icon='mdi:content-save-cog' iconClass="big-icon" type='green' onClickFn={() => saveSettings()}></SimpleButton>
         </div>
