@@ -1,10 +1,12 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
 import { MongoMemoryServer } from 'mongodb-memory-server-core';
 import { Collection, Document, ObjectId } from 'mongodb';
 import { closeConnection, getCollection, setUpDB } from '../src/db/Mongo';
 import routes from '../src/routes/Routes';
 import adminRoutes from '../src/routes/AdminRoutes';
+import userRoutes from '../src/routes/UserRoutes';
 
 let mongod: MongoMemoryServer;
 
@@ -18,6 +20,7 @@ export const useTestDB = () => {
 
     beforeEach(async () => {
         await (await usersCollection()).deleteMany({});
+        await (await getCollection('sessions'))!.deleteMany({});
     });
 
     afterAll(async () => {
@@ -33,7 +36,6 @@ export const insertUser = async (username: string, extra: Document = {}) => {
     const { insertedId } = await users.insertOne({
         username,
         password: 'hashed',
-        refresh_token: 'secret-refresh-token',
         settings: { pfpID: 'cat', pfpColor: '#000000' },
         campaigns: [],
         characters: [],
@@ -49,7 +51,9 @@ export const makeToken = (_id: ObjectId, username: string) =>
 export const buildApp = () => {
     const app = express();
     app.use(express.json());
+    app.use(cookieParser());
     app.use('/', routes);
+    app.use('/', userRoutes);
     app.use('/', adminRoutes);
     return app;
 };

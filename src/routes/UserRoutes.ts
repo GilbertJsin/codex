@@ -15,6 +15,7 @@ import GetInviteController from '../controllers/Routes/UserAuth/GetInviteControl
 import GetSpells from '../controllers/Routes/UserAuth/GetSpells';
 import GetMonster from '../controllers/Routes/UserAuth/GetMonster';
 import GetSkelletonController from '../controllers/Routes/UserAuth/GetSkeletonController';
+import SignOutAllController from '../controllers/Routes/UserAuth/SignOutAllController';
 
 const router = express.Router();
 
@@ -77,6 +78,10 @@ router.post('/api/change-user-settings', verifyToken, async (req, res, next) => 
 
 router.get("/api/invite-info/:inviteCode", verifyToken, async (req, res) => {
     await new GetInviteController(req, res).handleRequest();
+});
+
+router.post('/api/auth/signout-all', verifyToken, async (req, res) => {
+    await new SignOutAllController(req, res).handleRequest();
 });
 
 export default router;

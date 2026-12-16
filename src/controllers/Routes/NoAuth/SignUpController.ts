@@ -24,7 +24,6 @@ export default class SignUpController extends RouteController {
             var user = await usersCollection.insertOne({
                 username: username,
                 password: hashedPassword,
-                refresh_token: "",
                 settings: {
                     pfpID: randomChoice(ANIMALS),
                     pfpColor: randomColor()

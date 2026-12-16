@@ -7,7 +7,8 @@ declare global {
   namespace Express {
     interface User {
       _id: ObjectId,
-      username: string
+      username: string,
+      sid?: string
     }
   }
 }
@@ -25,7 +26,7 @@ const verifyToken = (req: Request, res: Response, next: NextFunction) => {
       return res.status(401).send("Invalid token"); 
     }
 
-    req.user = Object.assign(jwtObj?.user, { _id: new ObjectId(jwtObj?.user._id)});
+    req.user = Object.assign(jwtObj?.user, { _id: new ObjectId(jwtObj?.user._id), sid: jwtObj?.sid });
   } catch (err) {
     logger.error({ error: err }, `JWT token is invalid`);
     return res.status(401).send("Invalid token");
