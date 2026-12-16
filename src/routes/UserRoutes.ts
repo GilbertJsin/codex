@@ -1,5 +1,6 @@
 import express from 'express';
 import verifyToken from "../middleware/auth";
+import { loginLimiter } from '../middleware/apiLimiter';
 import DashboardController from '../controllers/Routes/UserAuth/DashboardController';
 import GetGameController from '../controllers/Routes/UserAuth/GetGameController';
 import CreateCampaignController from '../controllers/Routes/UserAuth/CreateCampaignController';
@@ -16,6 +17,7 @@ import GetSpells from '../controllers/Routes/UserAuth/GetSpells';
 import GetMonster from '../controllers/Routes/UserAuth/GetMonster';
 import GetSkelletonController from '../controllers/Routes/UserAuth/GetSkeletonController';
 import SignOutAllController from '../controllers/Routes/UserAuth/SignOutAllController';
+import ChangePasswordController from '../controllers/Routes/UserAuth/ChangePasswordController';
 
 const router = express.Router();
 
@@ -82,6 +84,10 @@ router.get("/api/invite-info/:inviteCode", verifyToken, async (req, res) => {
 
 router.post('/api/auth/signout-all', verifyToken, async (req, res) => {
     await new SignOutAllController(req, res).handleRequest();
+});
+
+router.post('/api/auth/change-password', verifyToken, loginLimiter, async (req, res) => {
+    await new ChangePasswordController(req, res).handleRequest();
 });
 
 export default router;
