@@ -5,3 +5,4 @@ process.env.MONGO_INITDB_DATABASE = 'codex-test';
 // Empty rather than deleted: dotenv only fills in variables that don't exist yet.
 process.env.ADMIN_USER_ID = '';
 process.env.COOKIE_SECURE = '';
+process.env.ALLOW_SIGNUP = '';

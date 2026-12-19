@@ -1,10 +1,15 @@
 import request from 'supertest';
-import { buildApp, useTestDB, usersCollection } from './helpers';
+import { buildApp, insertUser, useTestDB, usersCollection } from './helpers';
 
 useTestDB();
 
+// these tests sign up while Users already exist
+process.env.ALLOW_SIGNUP = 'true';
+
 describe('POST /api/auth/signup', () => {
-    it('creates new users with isAdmin: false', async () => {
+    it('creates new users with isAdmin: false once a User exists', async () => {
+        await insertUser('EvasiveJsin', { isAdmin: true });
+
         const res = await request(buildApp())
             .post('/api/auth/signup')
             .send({ username: 'newbie', password: 'hunter22', salt: '' });
