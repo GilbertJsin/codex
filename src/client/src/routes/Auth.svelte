@@ -7,6 +7,7 @@
     import SimpleButton from "../components/SimpleButton.svelte";
     import LoadingCircle from "../components/LoadingCircle.svelte";
     import SimpleSnackbar from "../components/SimpleSnackbar.svelte";
+    import { MIN_PASSWORD_LENGTH } from "../util/passwordPolicy";
 
     let statusSnackbar: SimpleSnackbar;
 
@@ -25,6 +26,10 @@
     }
 
     let snackbarStatus: string = "default";
+    // Shown when snackbarStatus is "server": the sign-up endpoint's own 400 message.
+    let serverMessage = "";
+
+    $: tooShort = password !== "" && password.length < MIN_PASSWORD_LENGTH;
     let registerInProgress = false;
     let loginInProgress = false;
 
@@ -66,6 +71,8 @@
             return;
         }
 
+        if (tooShort) return;
+
         try {
             registerInProgress = true;
             await axiosPublic.post('/auth/signup', {
@@ -79,7 +86,9 @@
             switchAuthView();
         }
         catch (err) {
-            snackbarStatus = "user_exists";
+            const status = err?.response?.status;
+            serverMessage = err?.response?.data || "";
+            snackbarStatus = status === 409 ? "user_exists" : status === 400 && serverMessage ? "server" : "default";
             statusSnackbar.open('error');
         }
 
@@ -115,6 +124,9 @@
                     <SimpleTextfield bind:value={username} placeholder="Username" icon="mdi:account"></SimpleTextfield>
                     <SimpleTextfield type="password" bind:value={password} placeholder="Password" icon="mdi:lock-outline"></SimpleTextfield>
                     <SimpleTextfield type="password" bind:value={passwordCheck} placeholder="Confirm password" icon="mdi:lock"></SimpleTextfield>
+                    {#if tooShort}
+                        <span class="hint">Password must be at least {MIN_PASSWORD_LENGTH} characters.</span>
+                    {/if}
                 {/if}
 
                 <div style="display: none;">
@@ -144,7 +156,7 @@
                 <LoadingCircle></LoadingCircle>
             {/if}
         </div>
-        <SimpleSnackbar bind:this={statusSnackbar} label={snackbarMessages[snackbarStatus]}></SimpleSnackbar>
+        <SimpleSnackbar bind:this={statusSnackbar} label={snackbarStatus === "server" ? serverMessage : snackbarMessages[snackbarStatus]}></SimpleSnackbar>
     </div>
 </auth-main>
 
@@ -197,6 +209,11 @@
         font-family: Quicksand;
         margin-bottom: 1.5em;
         margin-top: -1em;
+    }
+
+    .hint {
+        font-family: Quicksand;
+        color: var(--clr-contrast-normal);
     }
 
     .switch-auth {
