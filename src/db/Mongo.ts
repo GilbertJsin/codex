@@ -136,8 +136,9 @@ export const fixMissingSystem = async() => {
     await charactersCollection.updateMany({'system': {$exists : false}}, {$set: {'system': 'D&D 5E'}});
 }
 
-// Backfills isAdmin on existing users and promotes the account whose _id is ADMIN_USER_ID.
+// Backfills isAdmin on existing users and, while no Admin exists, promotes the account whose _id is ADMIN_USER_ID.
 // The admin is picked by _id, not username, so nobody can claim admin by signing up with a name.
+// Once an Admin exists it promotes no one, so a demotion made on the admin screen survives a restart.
 // Safe to run on every startup: it never demotes anyone, and it logs errors instead of crashing the server.
 export const migrateAdminFlag = async() => {
     try {
@@ -151,6 +152,10 @@ export const migrateAdminFlag = async() => {
         }
         if (!ObjectId.isValid(adminUserID)) {
             logger.warn(`admin migration: ADMIN_USER_ID '${adminUserID}' is not a valid ObjectId`);
+            return;
+        }
+        if (await usersCollection.findOne({ 'isAdmin': true })) {
+            logger.info('admin migration: an Admin already exists; skipping ADMIN_USER_ID promotion');
             return;
         }
 
