@@ -60,12 +60,39 @@ export const findUserByUsername = async (username: string): Promise<WithId<Docum
 }
 
 // A User as the admin users screen shows it: no password or other private fields.
-export const ADMIN_VIEW_PROJECTION = { username: 1, settings: 1, isAdmin: 1, mustChangePassword: 1 };
+export interface AdminView {
+    _id: string,
+    username: string,
+    settings: Document,
+    isAdmin: boolean,
+    mustChangePassword: boolean
+}
 
-export const toAdminView = (user: Document) => ({
+const ADMIN_VIEW_PROJECTION = { username: 1, settings: 1, isAdmin: 1, mustChangePassword: 1 };
+
+const toAdminView = (user: Document): AdminView => ({
     _id: user._id.toString(),
     username: user.username,
     settings: user.settings,
     isAdmin: !!user.isAdmin,
     mustChangePassword: !!user.mustChangePassword
 });
+
+export const listAdminViews = async (): Promise<AdminView[]> => {
+    const usersCollection = <Collection<Document>> await getCollection('users');
+    const users = await usersCollection.find({}, { projection: ADMIN_VIEW_PROJECTION }).toArray();
+    return users.map(toAdminView);
+}
+
+export const getAdminView = async (userID: ObjectId): Promise<AdminView | null> => {
+    const usersCollection = <Collection<Document>> await getCollection('users');
+    const user = await usersCollection.findOne({ _id: userID }, { projection: ADMIN_VIEW_PROJECTION });
+    return user ? toAdminView(user) : null;
+}
+
+// Grants or revokes Admin rights. Returns false when no User has that _id.
+export const setAdmin = async (userID: ObjectId, isAdmin: boolean): Promise<boolean> => {
+    const usersCollection = <Collection<Document>> await getCollection('users');
+    const { matchedCount } = await usersCollection.updateOne({ _id: userID }, { $set: { isAdmin } });
+    return matchedCount > 0;
+}

@@ -1,7 +1,7 @@
 import { Response } from "express";
-import { Collection, Document, ObjectId } from "mongodb";
-import { getCollection } from "../../../db/Mongo";
+import { ObjectId } from "mongodb";
 import logger from "../../../logger";
+import { setAdmin } from "../../../services/users";
 import RouteController from "../RouteController";
 
 // Grants or revokes Admin rights on another User. verifyAdmin reads isAdmin from the database,
@@ -23,10 +23,7 @@ export default class SetUserAdminController extends RouteController {
                 return this.res.status(400).send("You can't change your own admin rights.");
             }
 
-            const usersCollection = <Collection<Document>> await getCollection('users');
-            const { matchedCount } = await usersCollection.updateOne({ _id: targetID }, { $set: { isAdmin } });
-
-            if (matchedCount === 0) {
+            if (!await setAdmin(targetID, isAdmin)) {
                 logger.info({ userID, targetID, status: 404 }, `admin '${userID}' tried to set admin rights on unknown user '${targetID}'`);
                 return this.res.status(404).send('User not found');
             }
