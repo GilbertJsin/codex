@@ -39,5 +39,5 @@ An **Admin** setting another **User**'s password to a **Temporary Password** and
 _Avoid_: Password change
 
 **Temporary Password**:
-A password set by an **Admin** in a **Password Reset**, which its **User** must replace through a **Password Change** before doing anything else.
+A password set by an **Admin** in a **Password Reset** or an **Account Creation**, which its **User** must replace through a **Password Change** before doing anything else.
 _Avoid_: One-time password, reset code

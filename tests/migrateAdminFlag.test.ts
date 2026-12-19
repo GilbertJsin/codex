@@ -35,6 +35,16 @@ describe('migrateAdminFlag', () => {
         expect(await flags()).toEqual({ 'EvasiveJsin': true, 'player': false });
     });
 
+    it('promotes no one while an Admin already exists, so a demotion survives a restart', async () => {
+        const id = await insertUser('EvasiveJsin', { isAdmin: false });
+        await insertUser('OtherAdmin', { isAdmin: true });
+        process.env.ADMIN_USER_ID = id.toString();
+
+        await migrateAdminFlag();
+
+        expect(await flags()).toEqual({ 'EvasiveJsin': false, 'OtherAdmin': true });
+    });
+
     it('ignores usernames, so signing up with the admin name grants nothing', async () => {
         const id = await insertUser('EvasiveJsin');
         process.env.ADMIN_USER_ID = id.toString();

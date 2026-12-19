@@ -2,6 +2,7 @@
     import { accessToken, mustChangePassword, user } from "../stores";
     import { axiosPublic } from '../axiosPublic';
     import { querystring, replace } from 'svelte-spa-router';
+    import { onMount } from 'svelte';
     import Icon from '@iconify/svelte';
     import SimpleTextfield from "../components/SimpleTextfield.svelte";
     import SimpleButton from "../components/SimpleButton.svelte";
@@ -16,17 +17,30 @@
     let honeypot = "";
     let passwordCheck = "";
     let loginActive = true;
+    // hidden until the server says Sign-up is open; it refuses closed Sign-up with 403 either way
+    let signupOpen = false;
 
-    const snackbarMessages = {
-        "login_fail": "Login failed. Please try again or sign up.",
-        "register_success": "Registration succesful! You can login now.",
+    onMount(async () => {
+        try {
+            const response = await axiosPublic.get('/auth/config');
+            signupOpen = response.data.signupOpen === true;
+        }
+        catch (err) {
+            signupOpen = false;
+        }
+    });
+
+    // reactive so the sign-in failure only suggests Sign-up while it is open
+    $: snackbarMessages = {
+        "login_fail": signupOpen ? "Login failed. Please try again or sign up." : "Login failed. Please try again.",
+        "register_success": "Sign-up successful! You can login now.",
         "no_match": "Passwords don't match.",
         "user_exists": "User with this username already exists, please login.",
         "default": "Something went wrong."
     }
 
     let snackbarStatus: string = "default";
-    // Shown when snackbarStatus is "server": the sign-up endpoint's own 400 message.
+    // Shown when snackbarStatus is "server": the sign-up endpoint's own 400 or 403 message.
     let serverMessage = "";
 
     $: tooShort = password !== "" && password.length < MIN_PASSWORD_LENGTH;
@@ -88,7 +102,7 @@
         catch (err) {
             const status = err?.response?.status;
             serverMessage = err?.response?.data || "";
-            snackbarStatus = status === 409 ? "user_exists" : status === 400 && serverMessage ? "server" : "default";
+            snackbarStatus = status === 409 ? "user_exists" : (status === 400 || status === 403) && serverMessage ? "server" : "default";
             statusSnackbar.open('error');
         }
 
@@ -133,12 +147,14 @@
                     <SimpleTextfield type="password" bind:value={honeypot} placeholder="Password" icon="mdi:lock"></SimpleTextfield>
                 </div>
 
-                <div class="switch-auth">
-                    <span class="color-text">{loginActive ? "Don't have an account?": "Already have an account?"}</span>
-                    <span class="accent-text" on:click={() => switchAuthView()} on:keyup={() => {}}>
-                        {loginActive ? "Sign up here.": "Login here."}
-                    </span>
-                </div>
+                {#if signupOpen || !loginActive}
+                    <div class="switch-auth">
+                        <span class="color-text">{loginActive ? "Don't have an account?": "Already have an account?"}</span>
+                        <span class="accent-text" on:click={() => switchAuthView()} on:keyup={() => {}}>
+                            {loginActive ? "Sign up here.": "Login here."}
+                        </span>
+                    </div>
+                {/if}
 
                 <div class="button-container">
                     <SimpleButton 
