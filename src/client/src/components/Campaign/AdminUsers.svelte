@@ -36,6 +36,7 @@
     let temporaryPassword = "";
     let rowError = "";
     let saveInProgress = false;
+    let adminToggleID: string | null = null;
     // changes whenever a row expands or collapses, so a late response can't touch a newer form
     let formVersion = 0;
 
@@ -104,6 +105,24 @@
         saveInProgress = false;
     }
 
+    const toggleAdmin = async (target: AdminUser) => {
+        if (adminToggleID) return;
+
+        const isAdmin = !target.isAdmin;
+        adminToggleID = target._id;
+        try {
+            await axios.put(`/api/admin/users/${target._id}/admin`, { isAdmin });
+            users = users.map(u => u._id === target._id ? { ...u, isAdmin } : u);
+            snackbarMessage = isAdmin ? `${target.username} is now an Admin.` : `${target.username} is no longer an Admin.`;
+            statusSnackbar.open('success');
+        }
+        catch (err) {
+            snackbarMessage = errorText(err);
+            statusSnackbar.open('error');
+        }
+        adminToggleID = null;
+    }
+
 </script>
 
 <Dialog
@@ -134,7 +153,8 @@
                             <SimpleChip value="Must change password"></SimpleChip>
                         {/if}
                         {#if row._id !== $user._id && row._id !== expandedID}
-                            <div class="reset-button">
+                            <div class="row-actions">
+                                <SimpleButton value={row.isAdmin ? 'Remove admin' : 'Make admin'} icon={row.isAdmin ? 'mdi:shield-off-outline' : 'mdi:shield-account'} iconClass="big-icon" type='default' disabled={adminToggleID !== null} onClickFn={() => toggleAdmin(row)}></SimpleButton>
                                 <SimpleButton value='Reset password' icon='mdi:lock-reset' iconClass="big-icon" type='default' onClickFn={() => setExpanded(row._id)}></SimpleButton>
                             </div>
                         {/if}
@@ -208,11 +228,13 @@
         overflow-wrap: anywhere;
     }
 
-    .reset-button {
+    .row-actions {
         margin-left: auto;
+        display: flex;
+        gap: 0.5em;
     }
 
-    .reset-button :global(simple-button) {
+    .row-actions :global(simple-button) {
         padding: 0.2em 0.75em;
     }
 
