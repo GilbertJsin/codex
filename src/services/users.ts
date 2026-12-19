@@ -1,5 +1,5 @@
-import { Collection, Document, MongoServerError, ObjectId } from "mongodb";
-import { getCollection } from "../db/Mongo";
+import { Collection, Document, MongoServerError, ObjectId, WithId } from "mongodb";
+import { getCollection, USERNAME_COLLATION } from "../db/Mongo";
 import ANIMALS from "../enum/ANIMALS";
 import { randomChoice, randomColor } from "../util/util";
 
@@ -39,6 +39,14 @@ export const createUser = async ({ username, hashedPassword, isAdmin, mustChange
         if (error instanceof MongoServerError && error.code === 11000) throw new UsernameTakenError(username);
         throw error;
     }
+}
+
+// Finds the User a typed username refers to. Usernames compare case-insensitively, but a database that still
+// has names differing only by case keeps its old index (see ensureUsernameIndex), so an exact match wins first.
+export const findUserByUsername = async (username: string): Promise<WithId<Document> | null> => {
+    const usersCollection = <Collection<Document>> await getCollection('users');
+    return await usersCollection.findOne({ username })
+        ?? await usersCollection.findOne({ username }, { collation: USERNAME_COLLATION });
 }
 
 // A User as the admin users screen shows it: no password or other private fields.

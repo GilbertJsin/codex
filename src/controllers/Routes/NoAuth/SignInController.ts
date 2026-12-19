@@ -1,11 +1,11 @@
-import { Collection, Document, WithId } from "mongodb";
-import { getCollection, USERNAME_COLLATION } from "../../../db/Mongo";
+import { WithId } from "mongodb";
 import UserDB from "../../../interfaces/UserDB";
 import RouteController from "../RouteController";
 import bcrypt from 'bcrypt';
 import { Response } from "express";
 import logger from "../../../logger";
 import { createSession } from "../../../services/sessions";
+import { findUserByUsername } from "../../../services/users";
 import { signAccessToken } from "../../../util/accessToken";
 import { setRefreshCookie } from "../../../util/refreshCookie";
 
@@ -22,8 +22,7 @@ export default class SignInController extends RouteController {
         logger.info(`user '${username}' attempting to login`);
 
         try {
-            const usersCollection = <Collection<Document>> await getCollection('users');
-            const user = <WithId<UserDB>> await usersCollection.findOne({username: username}, { collation: USERNAME_COLLATION });
+            const user = <WithId<UserDB> | null> await findUserByUsername(username);
 
             if (! user) {
                 logger.info({ username, status: 403 }, `user '${username}' was not found`);
