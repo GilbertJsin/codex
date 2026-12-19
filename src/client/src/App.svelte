@@ -5,7 +5,8 @@
 	import NotFound from "./routes/NotFound.svelte";
 	import Dashboard from "./routes/Dashboard.svelte";
 	import Auth from "./routes/Auth.svelte";
-	import { accessToken, user } from "./stores";
+	import { accessToken, mustChangePassword, user } from "./stores";
+	import ChangePassword from "./components/Campaign/ChangePassword.svelte";
 	import Game from "./routes/Game.svelte";
 	import { axiosPublic } from "./axiosPublic";
 	import mem from "mem";
@@ -36,6 +37,12 @@
 		async (error) => {
 			const config = error?.config;
 
+			// not an expired token: a refresh would return the same claim, so open the forced dialog instead
+			if (error?.response?.data?.code === 'password_change_required') {
+				mustChangePassword.set(true);
+				return Promise.reject(error);
+			}
+
 			if (error?.response?.status === 403 && !config?.sent) {
 				config.sent = true;
 
@@ -58,6 +65,7 @@
 		try {
 			const response = await axiosPublic.post('/auth/refresh-token');
 			accessToken.set(response.data.accessToken);
+			mustChangePassword.set(response.data.mustChangePassword === true);
 
 			setTimeout(() => {
 				memoizedRefreshToken();	
@@ -117,6 +125,7 @@
 
 <main>
 	<Router {routes} on:conditionsFailed={conditionsFailed}/>
+	<ChangePassword open={$mustChangePassword && !!$accessToken} forced />
 </main>
 
 <style lang="scss">

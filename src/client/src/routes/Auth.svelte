@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { accessToken, user } from "../stores";
+    import { accessToken, mustChangePassword, user } from "../stores";
     import { axiosPublic } from '../axiosPublic';
     import { querystring, replace } from 'svelte-spa-router';
     import Icon from '@iconify/svelte';
@@ -43,6 +43,7 @@
 
             if (response.status === 200) {
                 accessToken.set(response.data.accessToken);
+                mustChangePassword.set(response.data.mustChangePassword === true);
                 replace(`/${$querystring ? `?${$querystring}` : ''}`);
             }
         }
