@@ -3,7 +3,7 @@ import { Response } from "express";
 import { Collection, Document } from "mongodb";
 import { getCollection } from "../../../db/Mongo";
 import logger from "../../../logger";
-import { ADMIN_VIEW_PROJECTION, createUser, toAdminView, UsernameTakenError } from "../../../services/users";
+import { ADMIN_VIEW_PROJECTION, createUser, normalizeUsername, toAdminView, UsernameTakenError } from "../../../services/users";
 import { validateNewPassword } from "../../../util/passwordPolicy";
 import RouteController from "../RouteController";
 
@@ -14,7 +14,7 @@ export default class CreateUserController extends RouteController {
     public async handleRequest(): Promise<void | Response<any, Record<string, any>>> {
         const userID = this.req.user?._id;
         const { temporaryPassword } = this.req.body;
-        const username = typeof this.req.body.username === 'string' ? this.req.body.username.trim() : '';
+        const username = normalizeUsername(this.req.body.username);
 
         try {
             if (!username) return this.res.status(400).send('Username is required');

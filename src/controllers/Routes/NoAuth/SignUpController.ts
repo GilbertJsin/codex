@@ -3,17 +3,20 @@ import RouteController from "../RouteController";
 import logger from "../../../logger";
 import { validateNewPassword } from "../../../util/passwordPolicy";
 import { isInstanceEmpty, signupAllowedBySetting } from "../../../services/signup";
-import { createUser, UsernameTakenError } from "../../../services/users";
+import { createUser, normalizeUsername, UsernameTakenError } from "../../../services/users";
 
 export default class SignUpController extends RouteController {
     
     public async handleRequest () {
-        const { username, password, salt } = this.req.body;
+        const { password, salt } = this.req.body;
+        const username = normalizeUsername(this.req.body.username);
 
         if (salt !== "") {
             logger.warn({ username, salt, status: 400 }, `there seems to be a bot trying to register as '${username}'; aborting`);
             return this.res.status(400).send("Register failed. Try again later please.");
         }
+
+        if (!username) return this.res.status(400).send('Username is required');
 
         try {
             // the first User on an empty instance becomes the Admin, whatever ALLOW_SIGNUP says

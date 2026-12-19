@@ -22,7 +22,7 @@ export default class SignInController extends RouteController {
         logger.info(`user '${username}' attempting to login`);
 
         try {
-            const user = <WithId<UserDB> | null> await findUserByUsername(username);
+            const user = typeof username === 'string' ? <WithId<UserDB> | null> await findUserByUsername(username) : null;
 
             if (! user) {
                 logger.info({ username, status: 403 }, `user '${username}' was not found`);
