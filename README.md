@@ -29,7 +29,7 @@ MONGO_URL=mongodb://mongo/codex?readPreference=primary
 
 JWT_SECRET='anything can be here for dev' ~ you can also use something like "openssl rand -base64 12"
 ```
-Optional: `ADMIN_USER_ID` (the `_id` of the account the startup migration marks as admin, only while no admin exists; it never removes the flag from anyone, and other admins are managed from the admin users screen), `PORT` (server port, defaults to `3000`), `DEV` (if set, the startup log prints a localhost URL) and `PINO_LOG_LEVEL` (defaults to `info`).
+Optional: `ADMIN_USER_ID` (the `_id` of the account the startup migration marks as admin, only while no admin exists; it never removes the flag from anyone, and other admins are managed from the admin users screen), `PORT` (server port, defaults to `3000`), `DEV` (if set, the startup log prints a localhost URL), `PINO_LOG_LEVEL` (defaults to `info`) and `COOKIE_SECURE` (set to `true` to add the `Secure` flag to the refresh cookie, so browsers only send it over HTTPS; off by default because the instance is LAN-only over plain HTTP, and the startup log says whether it is on).
 
 ### Docker
 There is a Docker dev setup (Linux recommended, WSL2 should work as well):
