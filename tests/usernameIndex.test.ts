@@ -1,3 +1,4 @@
+import bcrypt from 'bcrypt';
 import request from 'supertest';
 import logger from '../src/logger';
 import { ensureUsernameIndex, getDb } from '../src/db/Mongo';
@@ -10,6 +11,9 @@ process.env.ALLOW_SIGNUP = 'true';
 
 const signUp = (username: string) =>
     request(buildApp()).post('/api/auth/signup').send({ username, password: 'hunter22', salt: '' });
+
+const signIn = (username: string, password: string) =>
+    request(buildApp()).post('/api/auth/signin').send({ username, password, salt: '' });
 
 // Puts the users collection back to how databases looked before #27: a case-sensitive unique index.
 const useOldIndex = async () => {
@@ -51,5 +55,15 @@ describe('ensureUsernameIndex on an existing database', () => {
         );
         expect((await signUp('player')).status).toBe(409);
         expect((await signUp('Player')).status).toBe(201);
+    });
+
+    it('lets each of two Users whose names differ only by case sign in with their own name', async () => {
+        await useOldIndex();
+        await insertUser('EvasiveJsin', { password: await bcrypt.hash('upper-password', 10) });
+        await insertUser('evasivejsin', { password: await bcrypt.hash('lower-password', 10) });
+        await ensureUsernameIndex(await getDb(process.env.MONGO_INITDB_DATABASE));
+
+        expect((await signIn('EvasiveJsin', 'upper-password')).status).toBe(200);
+        expect((await signIn('evasivejsin', 'lower-password')).status).toBe(200);
     });
 });

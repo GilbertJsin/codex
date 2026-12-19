@@ -30,9 +30,10 @@
         }
     });
 
-    const snackbarMessages = {
-        "login_fail": "Login failed. Please try again or sign up.",
-        "register_success": "Registration succesful! You can login now.",
+    // reactive so the sign-in failure only suggests Sign-up while it is open
+    $: snackbarMessages = {
+        "login_fail": signupOpen ? "Login failed. Please try again or sign up." : "Login failed. Please try again.",
+        "register_success": "Sign-up successful! You can login now.",
         "no_match": "Passwords don't match.",
         "user_exists": "User with this username already exists, please login.",
         "default": "Something went wrong."

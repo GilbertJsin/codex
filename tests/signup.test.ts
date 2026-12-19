@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { Collection, MongoNetworkError } from 'mongodb';
 import { buildApp, insertUser, useTestDB, usersCollection } from './helpers';
 
 useTestDB();
@@ -59,5 +60,32 @@ describe('username uniqueness', () => {
         await request(buildApp()).post('/api/auth/signup').send({ username: 'EvasiveJsin', password: 'hunter22', salt: '' });
 
         expect(await (await usersCollection()).countDocuments({ username: 'EvasiveJsin' })).toBe(1);
+    });
+});
+
+// Stands in for the driver losing its connection to MongoDB mid-request.
+const failWithNetworkError = async (): Promise<never> => { throw new MongoNetworkError('connection lost'); };
+
+describe('Sign-up when the database fails', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it('returns 500, not 409, when inserting the User fails for another reason than a taken name', async () => {
+        jest.spyOn(Collection.prototype, 'insertOne').mockImplementationOnce(failWithNetworkError);
+
+        const res = await request(buildApp())
+            .post('/api/auth/signup')
+            .send({ username: 'newbie', password: 'hunter22', salt: '' });
+
+        expect(res.status).toBe(500);
+    });
+
+    it('returns 500 when checking whether the instance is empty fails', async () => {
+        jest.spyOn(Collection.prototype, 'countDocuments').mockImplementationOnce(failWithNetworkError);
+
+        const res = await request(buildApp())
+            .post('/api/auth/signup')
+            .send({ username: 'newbie', password: 'hunter22', salt: '' });
+
+        expect(res.status).toBe(500);
     });
 });

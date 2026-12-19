@@ -6,7 +6,7 @@ import { SESSION_TTL_DAYS } from "../services/sessions";
 export const isCookieSecure = () => process.env.COOKIE_SECURE === 'true';
 
 // Set and clear must use identical options (apart from maxAge), or the browser won't match the cookie to remove.
-const cookieOptions = () => ({
+const buildCookieOptions = () => ({
     httpOnly: true,
     sameSite: 'lax' as const,
     path: '/api/auth',
@@ -14,7 +14,7 @@ const cookieOptions = () => ({
 });
 
 export const setRefreshCookie = (res: Response, token: string) =>
-    res.cookie('_refresh_token', token, { ...cookieOptions(), maxAge: SESSION_TTL_DAYS * 24 * 60 * 60 * 1000 });
+    res.cookie('_refresh_token', token, { ...buildCookieOptions(), maxAge: SESSION_TTL_DAYS * 24 * 60 * 60 * 1000 });
 
 export const clearRefreshCookie = (res: Response) =>
-    res.clearCookie('_refresh_token', cookieOptions());
+    res.clearCookie('_refresh_token', buildCookieOptions());
