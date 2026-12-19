@@ -10,6 +10,7 @@ import adminRoutes from './routes/AdminRoutes';
 import cookieParser from 'cookie-parser';
 import SocketsController from "./controllers/SocketsIO/SocketsController";
 import logger from './logger';
+import { isCookieSecure } from './util/refreshCookie';
 
 dotenv.config();
 setUpDB();
@@ -82,6 +83,7 @@ const main = async () => {
 
     httpServer.listen(PORT, () => {
         logger.info(`server started on ${DEV ? `http://localhost:${PORT}/?#` : `port ${PORT}`}`);
+        logger.info(`COOKIE_SECURE is ${isCookieSecure() ? 'on: the refresh cookie is only sent over HTTPS' : 'off: the refresh cookie is also sent over plain HTTP'}`);
     });
 }
 
