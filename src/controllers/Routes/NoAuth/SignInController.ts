@@ -42,7 +42,7 @@ export default class SignInController extends RouteController {
             setRefreshCookie(this.res, token);
 
             logger.info({ username, status: 200 }, `user '${username}' login success`);
-            return this.res.status(200).json({ accessToken });
+            return this.res.status(200).json({ accessToken, mustChangePassword: user.mustChangePassword === true });
 
         } catch (error) {
             logger.warn({ username, error, status: 403 }, `'fallback; ${username}' login failed`);

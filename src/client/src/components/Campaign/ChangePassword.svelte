@@ -1,14 +1,17 @@
 <script lang="ts">
     import Dialog from '@smui/dialog';
     import axios from 'axios';
+    import { location, querystring, replace } from 'svelte-spa-router';
+    import { axiosPublic } from '../../axiosPublic';
+    import { accessToken, mustChangePassword } from '../../stores';
+    import { logoutUser } from '../../util/logout';
+    import { MIN_PASSWORD_LENGTH } from '../../util/passwordPolicy';
     import SimpleButton from '../SimpleButton.svelte';
     import SimpleSnackbar from '../SimpleSnackbar.svelte';
     import SimpleTextfield from '../SimpleTextfield.svelte';
 
     export let open: boolean;
-
-    // Mirrors MIN_PASSWORD_LENGTH in src/util/passwordPolicy.ts on the server.
-    const MIN_PASSWORD_LENGTH = 8;
+    export let forced = false;
 
     let statusSnackbar: SimpleSnackbar;
     let currentPassword = "";
@@ -39,6 +42,8 @@
             await axios.post('/api/auth/change-password', { currentPassword, newPassword });
             clearFields();
             open = false;
+            // check the flag, not `forced`: the normal dialog can also be used while the token carries the claim
+            if ($mustChangePassword) await replaceFlaggedToken();
             statusSnackbar.open('success');
         }
         catch (err) {
@@ -46,6 +51,22 @@
             if (open) errorMessage = err.response?.data || "Something went wrong.";
         }
         saveInProgress = false;
+    }
+
+    // While mustChangePassword is set, the access token carries the claim, so every other request
+    // would be refused. Refresh reads the cleared flag from the database and signs a token without it.
+    const replaceFlaggedToken = async () => {
+        try {
+            const response = await axiosPublic.post('/auth/refresh-token');
+            accessToken.set(response.data.accessToken);
+            mustChangePassword.set(response.data.mustChangePassword === true);
+            // the dashboard guard sent the user back to /auth while they were blocked, so carry on to it now
+            if ($location === '/auth') replace(`/${$querystring ? `?${$querystring}` : ''}`);
+        }
+        catch {
+            // without a clean token the user is stuck behind the dialog, so start over from sign-in
+            await logoutUser();
+        }
     }
 
     const closeDialog = () => {
@@ -58,12 +79,18 @@
 <Dialog
     bind:open
     fullscreen
+    scrimClickAction={forced ? '' : 'close'}
+    escapeKeyAction={forced ? '' : 'close'}
     aria-labelledby="change-password-title"
     surface$style="padding: 0.5em 1em; width: 25em;"
 >
     <!-- Title cannot contain leading whitespace due to mdc-typography-baseline-top() -->
     <h3 id="change-password-title">Change password</h3>
     <password-content>
+        {#if forced}
+            <span>Your password was reset by an admin. Enter the temporary password you were given as your current password, then choose a new one.</span>
+        {/if}
+
         <SimpleTextfield type="password" bind:value={currentPassword} placeholder="Current password" icon="mdi:lock"></SimpleTextfield>
         <SimpleTextfield type="password" bind:value={newPassword} placeholder="New password" icon="mdi:lock-outline"></SimpleTextfield>
         <SimpleTextfield type="password" bind:value={confirmPassword} placeholder="Confirm new password" icon="mdi:lock"></SimpleTextfield>
@@ -79,7 +106,11 @@
         {/if}
 
         <div class="password-buttons">
-            <SimpleButton value='Cancel' icon='mdi:close' iconClass="big-icon" type='default' onClickFn={() => closeDialog()}></SimpleButton>
+            {#if forced}
+                <SimpleButton value='Logout' icon='mdi:logout' iconClass="big-icon" type='delete' onClickFn={() => logoutUser()}></SimpleButton>
+            {:else}
+                <SimpleButton value='Cancel' icon='mdi:close' iconClass="big-icon" type='default' onClickFn={() => closeDialog()}></SimpleButton>
+            {/if}
             <SimpleButton value='Save' icon='mdi:content-save-cog' iconClass="big-icon" type='green' disabled={saveDisabled} onClickFn={() => savePassword()}></SimpleButton>
         </div>
     </password-content>

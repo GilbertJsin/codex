@@ -12,7 +12,7 @@ export default class ListUsersController extends RouteController {
         try {
             const usersCollection = <Collection<Document>> await getCollection('users');
             const users = await usersCollection
-                .find({}, { projection: { username: 1, settings: 1, isAdmin: 1 } })
+                .find({}, { projection: { username: 1, settings: 1, isAdmin: 1, mustChangePassword: 1 } })
                 .toArray();
 
             logger.info({ userID, status: 200 }, `admin '${userID}' listed users`);
@@ -21,7 +21,8 @@ export default class ListUsersController extends RouteController {
                     _id: user._id.toString(),
                     username: user.username,
                     settings: user.settings,
-                    isAdmin: !!user.isAdmin
+                    isAdmin: !!user.isAdmin,
+                    mustChangePassword: !!user.mustChangePassword
                 }))
             });
         }

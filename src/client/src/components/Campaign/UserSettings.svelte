@@ -1,11 +1,12 @@
 <script lang="ts">
     import Dialog from '@smui/dialog';
     import { replace } from 'svelte-spa-router';
-    import { axiosPublic } from '../../axiosPublic';
-    import ANIMALS from '../../enum/SVGAnimals';
+        import ANIMALS from '../../enum/SVGAnimals';
     import type UserSettings from '../../interfaces/UserSettings';
-    import { accessToken, user } from '../../stores';
+    import { accessToken, mustChangePassword, user } from '../../stores';
+    import { logoutUser } from '../../util/logout';
     import SimpleButton from '../SimpleButton.svelte';
+    import AdminUsers from './AdminUsers.svelte';
     import ChangePassword from './ChangePassword.svelte';
     // @ts-ignore
     import { HsvPicker } from 'svelte-color-picker';
@@ -13,23 +14,14 @@
 
     export let open: boolean;
     let openChangePassword = false;
+    let openAdminUsers = false;
     let settingsEditObj: UserSettings = { pfpID: $user.settings.pfpID, pfpColor: $user.settings.pfpColor };
-
-    const logoutUser = async () => {
-        try {
-            await axiosPublic.post('/auth/signout');
-            accessToken.set(undefined);
-            replace('/auth');
-        }
-        catch (err) {
-            console.log(err);
-        }
-    }
 
     const logoutEverywhere = async () => {
         try {
             await axios.post('/api/auth/signout-all');
             accessToken.set(undefined);
+            mustChangePassword.set(false);
             replace('/auth');
         }
         catch (err) {
@@ -58,6 +50,11 @@
     const showChangePassword = () => {
         closeSettings();
         openChangePassword = true;
+    }
+
+    const showAdminUsers = () => {
+        closeSettings();
+        openAdminUsers = true;
     }
 
     // https://stackoverflow.com/a/5623914/13222140
@@ -105,6 +102,9 @@
             </user-tag>
         </div>
         <div class="settings-buttons">
+            {#if $user.isAdmin}
+                <SimpleButton value='Users' icon='mdi:account-group' iconClass="big-icon" type='default' onClickFn={() => showAdminUsers()}></SimpleButton>
+            {/if}
             <SimpleButton value='Change password' icon='mdi:lock-reset' iconClass="big-icon" type='default' onClickFn={() => showChangePassword()}></SimpleButton>
             <SimpleButton value='Logout' icon='mdi:logout' iconClass="big-icon" type='delete' onClickFn={() => logoutUser()}></SimpleButton>
             <SimpleButton value='Sign out everywhere' icon='mdi:logout' iconClass="big-icon" type='delete' onClickFn={() => logoutEverywhere()}></SimpleButton>
@@ -115,6 +115,9 @@
 </Dialog>
 
 <ChangePassword bind:open={openChangePassword}></ChangePassword>
+{#if $user.isAdmin}
+    <AdminUsers bind:open={openAdminUsers}></AdminUsers>
+{/if}
 
 
 <style>

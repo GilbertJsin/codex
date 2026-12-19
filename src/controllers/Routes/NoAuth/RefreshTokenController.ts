@@ -38,7 +38,10 @@ export default class RefreshTokenController extends RouteController {
             // null token: grace-window request, the winning tab already has the current cookie, so leave it alone
             if (session.token !== null) setRefreshCookie(this.res, session.token);
 
-            return this.res.status(200).json({ accessToken: signAccessToken(user, session.sessionId) });
+            return this.res.status(200).json({
+                accessToken: signAccessToken(user, session.sessionId),
+                mustChangePassword: user.mustChangePassword === true
+            });
 
         } catch (error) {
             logger.warn({ error, status: 403 }, `refresh failed`);

@@ -6,6 +6,7 @@ import type User from './interfaces/User';
 import type CharacterAny from './interfaces/CharacterAny';
 
 export const accessToken = writable("");
+export const mustChangePassword = writable(false);
 export const user: Writable<User> = writable();
 export const campaignNewActive: Writable<boolean> = writable(false);
 export const campaignDetailActive: Writable<boolean> = writable(false);

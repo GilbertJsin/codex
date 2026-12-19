@@ -8,10 +8,18 @@ declare global {
     interface User {
       _id: ObjectId,
       username: string,
-      sid?: string
+      sid?: string,
+      mustChangePassword?: boolean
     }
   }
 }
+
+// While a user holds a temporary password, these are the only authenticated endpoints they can use.
+// Sign-in, refresh and single-Session sign-out don't use verifyToken, so they need no entry here.
+const ALLOWED_WHILE_PASSWORD_CHANGE_REQUIRED = new Set([
+  '/api/auth/change-password',
+  '/api/auth/signout-all',
+]);
 
 const verifyToken = (req: Request, res: Response, next: NextFunction) => {
   const token = req.headers["authorization"]?.split(' ')[1]; // ! strips the "Bearer" part
@@ -26,10 +34,19 @@ const verifyToken = (req: Request, res: Response, next: NextFunction) => {
       return res.status(401).send("Invalid token"); 
     }
 
-    req.user = Object.assign(jwtObj?.user, { _id: new ObjectId(jwtObj?.user._id), sid: jwtObj?.sid });
+    req.user = Object.assign(jwtObj?.user, {
+      _id: new ObjectId(jwtObj?.user._id),
+      sid: jwtObj?.sid,
+      mustChangePassword: jwtObj?.mustChangePassword === true
+    });
   } catch (err) {
     logger.error({ error: err }, `JWT token is invalid`);
     return res.status(401).send("Invalid token");
+  }
+
+  if (req.user?.mustChangePassword && !ALLOWED_WHILE_PASSWORD_CHANGE_REQUIRED.has(req.baseUrl + req.path)) {
+    logger.info({ method: req.method, url: req.originalUrl, userID: req.user._id, status: 403 }, `user '${req.user._id}' must change their password first`);
+    return res.status(403).json({ code: "password_change_required" });
   }
   return next();
 };
