@@ -42,6 +42,14 @@
 
     $: saveDisabled = temporaryPassword.length < MIN_PASSWORD_LENGTH || saveInProgress;
 
+    // Account Creation form, above the list
+    let newUsername = "";
+    let newTemporaryPassword = "";
+    let createError = "";
+    let createInProgress = false;
+
+    $: createDisabled = newUsername.trim() === "" || newTemporaryPassword.length < MIN_PASSWORD_LENGTH || createInProgress;
+
     const errorText = (err: any): string => err.response?.data || "Something went wrong.";
 
     const setExpanded = (id: string | null) => {
@@ -71,9 +79,10 @@
     }
     else {
         setExpanded(null);
+        newUsername = newTemporaryPassword = createError = "";
     }
 
-    const generatePassword = () => {
+    const generatePassword = (): string => {
         // skip values that would make some characters more likely than others
         const limit = 256 - (256 % PASSWORD_CHARS.length);
         let password = "";
@@ -81,7 +90,28 @@
             const [value] = crypto.getRandomValues(new Uint8Array(1));
             if (value < limit) password += PASSWORD_CHARS[value % PASSWORD_CHARS.length];
         }
-        temporaryPassword = password;
+        return password;
+    }
+
+    const createUser = async () => {
+        // SimpleButton still handles Enter while disabled
+        if (createDisabled) return;
+
+        const username = newUsername.trim();
+        createInProgress = true;
+        createError = "";
+        try {
+            const response = await axios.post('/api/admin/users', { username, temporaryPassword: newTemporaryPassword });
+            users = [...users, response.data.user];
+            newUsername = newTemporaryPassword = "";
+            snackbarMessage = `Created ${username}. They'll be asked to change the temporary password at first sign-in.`;
+            statusSnackbar.open('success');
+        }
+        catch (err) {
+            // don't log err: its request config contains the password
+            createError = errorText(err);
+        }
+        createInProgress = false;
     }
 
     const resetPassword = async (target: AdminUser) => {
@@ -134,6 +164,22 @@
     <!-- Title cannot contain leading whitespace due to mdc-typography-baseline-top() -->
     <h3 id="admin-users-title">Users</h3>
     <users-content>
+        <create-user>
+            <span class="form-title">Create a user</span>
+            <SimpleTextfield bind:value={newUsername} placeholder="Username" icon="mdi:account"></SimpleTextfield>
+            <SimpleTextfield bind:value={newTemporaryPassword} placeholder="Temporary password" icon="mdi:lock-outline"></SimpleTextfield>
+            {#if newTemporaryPassword !== "" && newTemporaryPassword.length < MIN_PASSWORD_LENGTH}
+                <span class="hint">Password must be at least {MIN_PASSWORD_LENGTH} characters.</span>
+            {/if}
+            {#if createError}
+                <span class="hint" role="alert">{createError}</span>
+            {/if}
+            <div class="row-buttons">
+                <SimpleButton value='Generate' icon='mdi:dice-multiple' iconClass="big-icon" type='default' onClickFn={() => newTemporaryPassword = generatePassword()}></SimpleButton>
+                <SimpleButton value='Create' icon='mdi:account-plus' iconClass="big-icon" type='green' disabled={createDisabled} onClickFn={() => createUser()}></SimpleButton>
+            </div>
+        </create-user>
+
         {#if loading}
             <LoadingCircle></LoadingCircle>
         {:else if loadError}
@@ -166,7 +212,7 @@
                             <span class="hint" role="alert">{rowError}</span>
                         {/if}
                         <div class="row-buttons">
-                            <SimpleButton value='Generate' icon='mdi:dice-multiple' iconClass="big-icon" type='default' onClickFn={() => generatePassword()}></SimpleButton>
+                            <SimpleButton value='Generate' icon='mdi:dice-multiple' iconClass="big-icon" type='default' onClickFn={() => temporaryPassword = generatePassword()}></SimpleButton>
                             <SimpleButton value='Cancel' icon='mdi:close' iconClass="big-icon" type='default' onClickFn={() => setExpanded(null)}></SimpleButton>
                             <SimpleButton value='Save' icon='mdi:content-save-cog' iconClass="big-icon" type='green' disabled={saveDisabled} onClickFn={() => resetPassword(row)}></SimpleButton>
                         </div>
@@ -201,7 +247,7 @@
         scrollbar-width: thin;
     }
 
-    user-row {
+    create-user, user-row {
         display: flex;
         flex-direction: column;
         gap: 0.75em;
@@ -221,6 +267,10 @@
         border-radius: 15%;
         width: 2.5em;
         height: 2.5em;
+    }
+
+    .form-title {
+        font-family: Montserrat;
     }
 
     .username {
