@@ -122,6 +122,19 @@ describe('session-based auth', () => {
     });
 });
 
+describe('sign-in username matching', () => {
+    it('signs in with a username that differs only by case, keeping the name as stored', async () => {
+        await insertUser('EvasiveJsin', { password: await bcrypt.hash(PASSWORD, 4) });
+
+        const res = await request(app).post('/api/auth/signin')
+            .send({ username: 'evasivejsin', password: PASSWORD, salt: '' });
+
+        expect(res.status).toBe(200);
+        const decoded = <jwt.JwtPayload> jwt.verify(res.body.accessToken, process.env.JWT_SECRET!);
+        expect(decoded.user.username).toBe('EvasiveJsin');
+    });
+});
+
 describe('migrateRemoveRefreshToken', () => {
     it('removes refresh_token from users that have it', async () => {
         await insertUser('legacy', { refresh_token: 'old-jwt' });

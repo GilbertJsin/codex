@@ -41,4 +41,18 @@ describe('username uniqueness', () => {
         expect((await request(app).post('/api/auth/signup').send(body)).status).toBe(409);
         expect(await (await usersCollection()).countDocuments({ username: 'EvasiveJsin' })).toBe(1);
     });
+
+    it('refuses a signup whose username differs from an existing one only by case', async () => {
+        const app = buildApp();
+
+        expect((await request(app).post('/api/auth/signup').send({ username: 'EvasiveJsin', password: 'hunter22', salt: '' })).status).toBe(201);
+        expect((await request(app).post('/api/auth/signup').send({ username: 'evasivejsin', password: 'hunter22', salt: '' })).status).toBe(409);
+        expect(await (await usersCollection()).countDocuments({ username: 'evasivejsin' })).toBe(0);
+    });
+
+    it('stores the username as typed', async () => {
+        await request(buildApp()).post('/api/auth/signup').send({ username: 'EvasiveJsin', password: 'hunter22', salt: '' });
+
+        expect(await (await usersCollection()).countDocuments({ username: 'EvasiveJsin' })).toBe(1);
+    });
 });
