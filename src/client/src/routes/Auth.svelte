@@ -7,6 +7,7 @@
     import SimpleButton from "../components/SimpleButton.svelte";
     import LoadingCircle from "../components/LoadingCircle.svelte";
     import SimpleSnackbar from "../components/SimpleSnackbar.svelte";
+    import { MIN_PASSWORD_LENGTH } from '../util/passwordPolicy';
 
     let statusSnackbar: SimpleSnackbar;
 
@@ -20,6 +21,7 @@
         "login_fail": "Login failed. Please try again or sign up.",
         "register_success": "Registration succesful! You can login now.",
         "no_match": "Passwords don't match.",
+        "too_short": `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
         "user_exists": "User with this username already exists, please login.",
         "default": "Something went wrong."
     }
@@ -66,6 +68,12 @@
             return;
         }
 
+        if (password.length < MIN_PASSWORD_LENGTH) {
+            snackbarStatus = "too_short";
+            statusSnackbar.open('error');
+            return;
+        }
+
         try {
             registerInProgress = true;
             await axiosPublic.post('/auth/signup', {
@@ -79,7 +87,8 @@
             switchAuthView();
         }
         catch (err) {
-            snackbarStatus = "user_exists";
+            const status = err?.response?.status;
+            snackbarStatus = status === 400 ? "too_short" : status === 409 ? "user_exists" : "default";
             statusSnackbar.open('error');
         }
 
@@ -115,6 +124,7 @@
                     <SimpleTextfield bind:value={username} placeholder="Username" icon="mdi:account"></SimpleTextfield>
                     <SimpleTextfield type="password" bind:value={password} placeholder="Password" icon="mdi:lock-outline"></SimpleTextfield>
                     <SimpleTextfield type="password" bind:value={passwordCheck} placeholder="Confirm password" icon="mdi:lock"></SimpleTextfield>
+                    <span class="hint">Password must be at least {MIN_PASSWORD_LENGTH} characters.</span>
                 {/if}
 
                 <div style="display: none;">
@@ -197,6 +207,11 @@
         font-family: Quicksand;
         margin-bottom: 1.5em;
         margin-top: -1em;
+    }
+
+    .hint {
+        font-family: Quicksand;
+        color: var(--clr-contrast-normal);
     }
 
     .switch-auth {

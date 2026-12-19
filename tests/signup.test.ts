@@ -13,6 +13,16 @@ describe('POST /api/auth/signup', () => {
         const user = await (await usersCollection()).findOne({ username: 'newbie' });
         expect(user?.isAdmin).toBe(false);
     });
+
+    it('refuses a password shorter than 8 characters and creates no user', async () => {
+        const res = await request(buildApp())
+            .post('/api/auth/signup')
+            .send({ username: 'shorty', password: 'hunter2', salt: '' });
+
+        expect(res.status).toBe(400);
+        expect(res.text).toBe('Password must be at least 8 characters');
+        expect(await (await usersCollection()).countDocuments({ username: 'shorty' })).toBe(0);
+    });
 });
 
 describe('username uniqueness', () => {

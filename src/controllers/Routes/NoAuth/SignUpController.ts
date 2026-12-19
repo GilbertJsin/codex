@@ -5,6 +5,7 @@ import { randint, randomChoice, randomColor } from "../../../util/util";
 import RouteController from "../RouteController";
 import ANIMALS from "../../../enum/ANIMALS";
 import logger from "../../../logger";
+import { validateNewPassword } from "../../../util/passwordPolicy";
 
 export default class SignUpController extends RouteController {
     
@@ -14,6 +15,12 @@ export default class SignUpController extends RouteController {
         if (salt !== "") {
             logger.warn({ username, salt, status: 400 }, `there seems to be a bot trying to register as '${username}'; aborting`);
             return this.res.status(400).send("Register failed. Try again later please.");
+        }
+
+        const policyError = validateNewPassword(password);
+        if (policyError) {
+            logger.info({ username, status: 400 }, `user '${username}' register refused: ${policyError}`);
+            return this.res.status(400).send(policyError);
         }
 
         logger.info({ username }, `user '${username}' attempting to register`);
