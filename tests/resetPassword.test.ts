@@ -118,3 +118,54 @@ describe('POST /api/admin/users/:id/reset-password', () => {
         expect((await signInWith(NEW_PASSWORD)).body.mustChangePassword).toBe(false);
     });
 });
+
+describe('while a password change is required', () => {
+    let playerID: ObjectId;
+
+    beforeEach(async () => {
+        const adminID = await insertUser('EvasiveJsin', { isAdmin: true });
+        playerID = await insertUser('player', { password: await bcrypt.hash(PASSWORD, 4) });
+        await request(app).post(`/api/admin/users/${playerID}/reset-password`)
+            .set('Authorization', `Bearer ${makeToken(adminID, 'EvasiveJsin')}`)
+            .send({ temporaryPassword: TEMPORARY });
+    });
+
+    const dashboard = (token: string) => request(app).get('/api/dashboard').set('Authorization', `Bearer ${token}`);
+
+    it('blocks other authenticated endpoints with a recognisable 403', async () => {
+        const { body } = await signInWith(TEMPORARY);
+
+        const res = await dashboard(body.accessToken);
+
+        expect(res.status).toBe(403);
+        expect(res.body).toEqual({ code: 'password_change_required' });
+    });
+
+    it('still blocks after a refresh, since the flag is still set', async () => {
+        const signedIn = await signInWith(TEMPORARY);
+        const refreshed = await refresh(cookieFrom(signedIn));
+
+        expect((await dashboard(refreshed.body.accessToken)).body).toEqual({ code: 'password_change_required' });
+    });
+
+    it('still allows signing out of every device', async () => {
+        const { body } = await signInWith(TEMPORARY);
+
+        const res = await request(app).post('/api/auth/signout-all').set('Authorization', `Bearer ${body.accessToken}`);
+
+        expect(res.status).not.toBe(403);
+    });
+
+    it('lifts the block once the password is changed and the token refreshed', async () => {
+        const signedIn = await signInWith(TEMPORARY);
+        const changed = await request(app).post('/api/auth/change-password')
+            .set('Authorization', `Bearer ${signedIn.body.accessToken}`)
+            .send({ currentPassword: TEMPORARY, newPassword: NEW_PASSWORD });
+        expect(changed.status).toBe(204);
+
+        const refreshed = await refresh(cookieFrom(signedIn));
+
+        expect(refreshed.body.mustChangePassword).toBe(false);
+        expect((await dashboard(refreshed.body.accessToken)).status).toBe(200);
+    });
+});
