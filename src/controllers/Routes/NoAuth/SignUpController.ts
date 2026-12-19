@@ -1,12 +1,9 @@
-import { Collection, Document } from "mongodb";
 import bcrypt from 'bcrypt';
-import { getCollection } from "../../../db/Mongo";
-import { randint, randomChoice, randomColor } from "../../../util/util";
 import RouteController from "../RouteController";
-import ANIMALS from "../../../enum/ANIMALS";
 import logger from "../../../logger";
 import { validateNewPassword } from "../../../util/passwordPolicy";
 import { isInstanceEmpty, signupAllowedBySetting } from "../../../services/signup";
+import { createUser } from "../../../services/users";
 
 export default class SignUpController extends RouteController {
     
@@ -35,18 +32,7 @@ export default class SignUpController extends RouteController {
         
         try {
             const hashedPassword = await bcrypt.hash(password, 10);
-            const usersCollection = <Collection<Document>> await getCollection('users');
-            var user = await usersCollection.insertOne({
-                username: username,
-                password: hashedPassword,
-                settings: {
-                    pfpID: randomChoice(ANIMALS),
-                    pfpColor: randomColor()
-                },
-                campaigns: [],
-                characters: [],
-                isAdmin: isFirstUser
-            });
+            var insertedId = await createUser({ username, hashedPassword, isAdmin: isFirstUser });
         }
         catch (error) {
             logger.info({ error, username, status: 409 }, `user '${username}' already exists, aborting register`);
@@ -57,7 +43,7 @@ export default class SignUpController extends RouteController {
         logger.info({ username, status: 201 }, `user '${username}' register success`);
         return this.res.status(201).json({
             message: 'Signup successful', 
-            user: user
+            user: { acknowledged: true, insertedId }
         });
     }
 }
