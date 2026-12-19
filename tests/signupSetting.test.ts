@@ -50,3 +50,27 @@ describe('Sign-up setting', () => {
         expect(second?.isAdmin).toBe(false);
     });
 });
+
+describe('GET /api/auth/config', () => {
+    const config = () => request(app).get('/api/auth/config');
+
+    it('reports signupOpen: false when Sign-up is closed', async () => {
+        await insertUser('EvasiveJsin', { isAdmin: true });
+
+        const res = await config();
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ signupOpen: false });
+    });
+
+    it('reports signupOpen: true when ALLOW_SIGNUP is true', async () => {
+        process.env.ALLOW_SIGNUP = 'true';
+        await insertUser('EvasiveJsin', { isAdmin: true });
+
+        expect((await config()).body).toEqual({ signupOpen: true });
+    });
+
+    it('reports signupOpen: true on an empty instance', async () => {
+        expect((await config()).body).toEqual({ signupOpen: true });
+    });
+});
