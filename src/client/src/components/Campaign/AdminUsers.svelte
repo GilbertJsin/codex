@@ -136,7 +136,8 @@
     }
 
     const toggleAdmin = async (target: AdminUser) => {
-        if (adminToggleID) return;
+        // SimpleButton still handles Enter while disabled; the server refuses a change to your own rights too
+        if (adminToggleID || target._id === $user._id) return;
 
         const isAdmin = !target.isAdmin;
         adminToggleID = target._id;
@@ -198,12 +199,13 @@
                         {#if row.mustChangePassword}
                             <SimpleChip value="Must change password"></SimpleChip>
                         {/if}
-                        {#if row._id !== $user._id && row._id !== expandedID}
-                            <div class="row-actions">
-                                <SimpleButton value={row.isAdmin ? 'Remove admin' : 'Make admin'} icon={row.isAdmin ? 'mdi:shield-off-outline' : 'mdi:shield-account'} iconClass="big-icon" type='default' disabled={adminToggleID !== null} onClickFn={() => toggleAdmin(row)}></SimpleButton>
+                        <div class="row-actions">
+                            <!-- shown but turned off on your own row: you can't change your own Admin rights -->
+                            <SimpleButton value={row.isAdmin ? 'Remove Admin' : 'Make Admin'} icon={row.isAdmin ? 'mdi:shield-off-outline' : 'mdi:shield-account'} iconClass="big-icon" type='default' disabled={adminToggleID !== null || row._id === $user._id} onClickFn={() => toggleAdmin(row)}></SimpleButton>
+                            {#if row._id !== $user._id && row._id !== expandedID}
                                 <SimpleButton value='Reset password' icon='mdi:lock-reset' iconClass="big-icon" type='default' onClickFn={() => setExpanded(row._id)}></SimpleButton>
-                            </div>
-                        {/if}
+                            {/if}
+                        </div>
                     </div>
 
                     {#if row._id === expandedID}
