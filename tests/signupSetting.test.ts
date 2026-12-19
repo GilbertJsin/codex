@@ -33,9 +33,9 @@ describe('Sign-up setting', () => {
     it.each(['', 'false'])('opens Sign-up on an empty instance even when ALLOW_SIGNUP is "%s", and makes that first User the Admin', async (setting) => {
         process.env.ALLOW_SIGNUP = setting;
 
-        expect((await signUp('owner')).status).toBe(201);
-        const owner = await (await usersCollection()).findOne({ username: 'owner' });
-        expect(owner?.isAdmin).toBe(true);
+        expect((await signUp('first')).status).toBe(201);
+        const first = await (await usersCollection()).findOne({ username: 'first' });
+        expect(first?.isAdmin).toBe(true);
 
         expect((await signUp('second')).status).toBe(403);
     });
@@ -43,7 +43,7 @@ describe('Sign-up setting', () => {
     it('makes only the first User the Admin when Sign-up is open', async () => {
         process.env.ALLOW_SIGNUP = 'true';
 
-        await signUp('owner');
+        await signUp('first');
         await signUp('second');
 
         const second = await (await usersCollection()).findOne({ username: 'second' });

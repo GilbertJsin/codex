@@ -12,8 +12,8 @@ export default class SignUpController extends RouteController {
         const username = normalizeUsername(this.req.body.username);
 
         if (salt !== "") {
-            logger.warn({ username, salt, status: 400 }, `there seems to be a bot trying to register as '${username}'; aborting`);
-            return this.res.status(400).send("Register failed. Try again later please.");
+            logger.warn({ username, salt, status: 400 }, `there seems to be a bot trying to sign up as '${username}'; aborting`);
+            return this.res.status(400).send("Sign-up failed. Try again later please.");
         }
 
         if (!username) return this.res.status(400).send('Username is required');
@@ -22,23 +22,23 @@ export default class SignUpController extends RouteController {
             // the first User on an empty instance becomes the Admin, whatever ALLOW_SIGNUP says
             const isFirstUser = await isInstanceEmpty();
             if (!isFirstUser && !signupAllowedBySetting()) {
-                logger.info({ username, status: 403 }, `user '${username}' register refused: Sign-up is closed`);
-                return this.res.status(403).send("Sign-up is closed. Ask an Admin to create an account for you.");
+                logger.info({ username, status: 403 }, `user '${username}' Sign-up refused: Sign-up is closed`);
+                return this.res.status(403).send("Sign-up is closed. Ask an Admin to create a user for you.");
             }
 
             const policyError = validateNewPassword(password);
             if (policyError) {
-                logger.info({ username, status: 400 }, `user '${username}' register refused: ${policyError}`);
+                logger.info({ username, status: 400 }, `user '${username}' Sign-up refused: ${policyError}`);
                 return this.res.status(400).send(policyError);
             }
 
-            logger.info({ username }, `user '${username}' attempting to register`);
+            logger.info({ username }, `user '${username}' attempting to sign up`);
 
             const hashedPassword = await bcrypt.hash(password, 10);
             const insertedId = await createUser({ username, hashedPassword, isAdmin: isFirstUser });
 
             if (isFirstUser) logger.info({ username }, `user '${username}' is the first User and becomes the Admin`);
-            logger.info({ username, status: 201 }, `user '${username}' register success`);
+            logger.info({ username, status: 201 }, `user '${username}' Sign-up success`);
             return this.res.status(201).json({
                 message: 'Signup successful',
                 user: { acknowledged: true, insertedId }
@@ -46,10 +46,10 @@ export default class SignUpController extends RouteController {
         }
         catch (error) {
             if (error instanceof UsernameTakenError) {
-                logger.info({ username, status: 409 }, `user '${username}' already exists, aborting register`);
+                logger.info({ username, status: 409 }, `user '${username}' already exists, aborting Sign-up`);
                 return this.res.status(409).send("User already exists. Please login.");
             }
-            logger.error({ error, username, status: 500 }, `user '${username}' register failed`);
+            logger.error({ error, username, status: 500 }, `user '${username}' Sign-up failed`);
             return this.res.status(500).end();
         }
     }
