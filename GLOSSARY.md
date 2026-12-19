@@ -16,6 +16,14 @@ _Avoid_: Owner, superuser
 The **User** who created a **Campaign** and controls it.
 _Avoid_: Owner (on its own), GM
 
+**Sign-up**:
+A person creating their own **User**.
+_Avoid_: Registration, account creation
+
+**Account Creation**:
+An **Admin** creating a **User** for someone else, with a **Temporary Password**.
+_Avoid_: Sign-up, invite
+
 ## Access
 
 **Session**:
