@@ -173,17 +173,47 @@ export const migrateRemoveRefreshToken = async() => {
     }
 }
 
+// Usernames are stored as typed; only comparison ignores case. Strength 2 ignores case but not accents.
+export const USERNAME_COLLATION = { locale: 'en', strength: 2 };
+
+// Older databases have a case-sensitive username index under the same name; it has to be dropped before the new one can be built.
+// If existing names already differ only by case the new index cannot be built, so the old one is kept and the clash is logged for an admin to fix.
+export async function ensureUsernameIndex(db: Db): Promise<void> {
+    const users = db.collection("users");
+    const existing = (await users.indexes()).find(index => index.name === "username_1");
+    const isCaseInsensitive = existing?.collation?.locale === USERNAME_COLLATION.locale
+        && existing?.collation?.strength === USERNAME_COLLATION.strength;
+    if (isCaseInsensitive) return;
+
+    const clashes = await findUsernameCaseClashes(users);
+    if (clashes.length > 0) {
+        logger.error({ clashes }, 'usernames differ only by case; keeping the case-sensitive username index until they are renamed');
+        return;
+    }
+
+    if (existing) await users.dropIndex("username_1");
+    await users.createIndex({ "username": 1 }, { unique: true, collation: USERNAME_COLLATION });
+}
+
+const findUsernameCaseClashes = async (users: Collection<Document>): Promise<string[][]> => {
+    const groups = await users.aggregate([
+        { $group: { _id: "$username", names: { $push: "$username" }, count: { $sum: 1 } } },
+        { $match: { count: { $gt: 1 } } },
+    ], { collation: USERNAME_COLLATION }).toArray();
+
+    return groups.map(group => (<string[]> group.names).sort()).sort((a, b) => a[0].localeCompare(b[0]));
+}
+
 export async function setUpDB() {
     await initConnection(<string>process.env.MONGO_URL);
     const db = await getDb(process.env.MONGO_INITDB_DATABASE);
-    await createCollectionIfNotExists("users", db, { "username": 1 }, {unique: true});
+    await createCollectionIfNotExists("users", db);
     await createCollectionIfNotExists("campaigns", db);
     await createCollectionIfNotExists("invites", db);
     await createCollectionIfNotExists("characters", db);
     await createCollectionIfNotExists("monsters", db);
     await createCollectionIfNotExists("sessions", db);
-    // createCollectionIfNotExists only adds the index to a brand-new collection; this makes sure older DBs have it too
-    await db.collection("users").createIndex({ "username": 1 }, { unique: true });
+    await ensureUsernameIndex(db);
     const sessions = db.collection("sessions");
     await sessions.createIndex({ "tokenHash": 1 }, { unique: true });
     await sessions.createIndex({ "previousTokenHash": 1 });

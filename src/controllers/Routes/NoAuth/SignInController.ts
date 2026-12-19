@@ -1,5 +1,5 @@
 import { Collection, Document, WithId } from "mongodb";
-import { getCollection } from "../../../db/Mongo";
+import { getCollection, USERNAME_COLLATION } from "../../../db/Mongo";
 import UserDB from "../../../interfaces/UserDB";
 import RouteController from "../RouteController";
 import bcrypt from 'bcrypt';
@@ -23,7 +23,7 @@ export default class SignInController extends RouteController {
 
         try {
             const usersCollection = <Collection<Document>> await getCollection('users');
-            const user = <WithId<UserDB>> await usersCollection.findOne({username: username});
+            const user = <WithId<UserDB>> await usersCollection.findOne({username: username}, { collation: USERNAME_COLLATION });
 
             if (! user) {
                 logger.info({ username, status: 403 }, `user '${username}' was not found`);
