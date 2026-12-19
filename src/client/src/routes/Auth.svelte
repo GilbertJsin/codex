@@ -7,7 +7,7 @@
     import SimpleButton from "../components/SimpleButton.svelte";
     import LoadingCircle from "../components/LoadingCircle.svelte";
     import SimpleSnackbar from "../components/SimpleSnackbar.svelte";
-    import { MIN_PASSWORD_LENGTH } from '../util/passwordPolicy';
+    import { MIN_PASSWORD_LENGTH } from "../util/passwordPolicy";
 
     let statusSnackbar: SimpleSnackbar;
 
@@ -21,12 +21,15 @@
         "login_fail": "Login failed. Please try again or sign up.",
         "register_success": "Registration succesful! You can login now.",
         "no_match": "Passwords don't match.",
-        "too_short": `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
         "user_exists": "User with this username already exists, please login.",
         "default": "Something went wrong."
     }
 
     let snackbarStatus: string = "default";
+    // Shown when snackbarStatus is "server": the sign-up endpoint's own 400 message.
+    let serverMessage = "";
+
+    $: tooShort = password !== "" && password.length < MIN_PASSWORD_LENGTH;
     let registerInProgress = false;
     let loginInProgress = false;
 
@@ -68,11 +71,7 @@
             return;
         }
 
-        if (password.length < MIN_PASSWORD_LENGTH) {
-            snackbarStatus = "too_short";
-            statusSnackbar.open('error');
-            return;
-        }
+        if (tooShort) return;
 
         try {
             registerInProgress = true;
@@ -88,7 +87,8 @@
         }
         catch (err) {
             const status = err?.response?.status;
-            snackbarStatus = status === 400 ? "too_short" : status === 409 ? "user_exists" : "default";
+            serverMessage = err?.response?.data || "";
+            snackbarStatus = status === 409 ? "user_exists" : status === 400 && serverMessage ? "server" : "default";
             statusSnackbar.open('error');
         }
 
@@ -124,7 +124,9 @@
                     <SimpleTextfield bind:value={username} placeholder="Username" icon="mdi:account"></SimpleTextfield>
                     <SimpleTextfield type="password" bind:value={password} placeholder="Password" icon="mdi:lock-outline"></SimpleTextfield>
                     <SimpleTextfield type="password" bind:value={passwordCheck} placeholder="Confirm password" icon="mdi:lock"></SimpleTextfield>
-                    <span class="hint">Password must be at least {MIN_PASSWORD_LENGTH} characters.</span>
+                    {#if tooShort}
+                        <span class="hint">Password must be at least {MIN_PASSWORD_LENGTH} characters.</span>
+                    {/if}
                 {/if}
 
                 <div style="display: none;">
@@ -154,7 +156,7 @@
                 <LoadingCircle></LoadingCircle>
             {/if}
         </div>
-        <SimpleSnackbar bind:this={statusSnackbar} label={snackbarMessages[snackbarStatus]}></SimpleSnackbar>
+        <SimpleSnackbar bind:this={statusSnackbar} label={snackbarStatus === "server" ? serverMessage : snackbarMessages[snackbarStatus]}></SimpleSnackbar>
     </div>
 </auth-main>
 
