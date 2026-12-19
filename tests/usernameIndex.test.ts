@@ -5,6 +5,9 @@ import { buildApp, insertUser, useTestDB, usersCollection } from './helpers';
 
 useTestDB();
 
+// these tests sign up while Users already exist
+process.env.ALLOW_SIGNUP = 'true';
+
 const signUp = (username: string) =>
     request(buildApp()).post('/api/auth/signup').send({ username, password: 'hunter22', salt: '' });
 
