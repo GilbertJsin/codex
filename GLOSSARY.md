@@ -1,0 +1,35 @@
+# morii VTT
+
+A self-hosted virtual tabletop for running tabletop RPG campaigns with a small, trusted group of people.
+
+## People and roles
+
+**User**:
+A person with an account on this instance.
+_Avoid_: Family member, account
+
+**Admin**:
+A **User** with instance-wide management rights over other **Users**.
+_Avoid_: Owner, superuser
+
+**Campaign Owner**:
+The **User** who created a **Campaign** and controls it.
+_Avoid_: Owner (on its own), GM
+
+## Access
+
+**Session**:
+One signed-in device for a **User**. A **User** can hold several at once.
+_Avoid_: Login, device
+
+**Password Change**:
+A **User** replacing their own password.
+_Avoid_: Password reset
+
+**Password Reset**:
+An **Admin** setting another **User**'s password to a **Temporary Password** and ending all of that **User**'s **Sessions**.
+_Avoid_: Password change
+
+**Temporary Password**:
+A password set by an **Admin** in a **Password Reset**, which its **User** must replace through a **Password Change** before doing anything else.
+_Avoid_: One-time password, reset code
