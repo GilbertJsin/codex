@@ -42,8 +42,8 @@
             await axios.post('/api/auth/change-password', { currentPassword, newPassword });
             clearFields();
             open = false;
-            if (forced) await replaceForcedToken();
-            else mustChangePassword.set(false);
+            // check the flag, not `forced`: the normal dialog can also be used while the token carries the claim
+            if ($mustChangePassword) await replaceFlaggedToken();
             statusSnackbar.open('success');
         }
         catch (err) {
@@ -53,9 +53,9 @@
         saveInProgress = false;
     }
 
-    // The current access token still carries the mustChangePassword claim, so every other request
+    // While mustChangePassword is set, the access token carries the claim, so every other request
     // would be refused. Refresh reads the cleared flag from the database and signs a token without it.
-    const replaceForcedToken = async () => {
+    const replaceFlaggedToken = async () => {
         try {
             const response = await axiosPublic.post('/auth/refresh-token');
             accessToken.set(response.data.accessToken);

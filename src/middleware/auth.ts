@@ -15,7 +15,7 @@ declare global {
 }
 
 // While a user holds a temporary password, these are the only authenticated endpoints they can use.
-// Sign-in, refresh and single-device sign-out don't use verifyToken, so they need no entry here.
+// Sign-in, refresh and single-Session sign-out don't use verifyToken, so they need no entry here.
 const ALLOWED_WHILE_PASSWORD_CHANGE_REQUIRED = new Set([
   '/api/auth/change-password',
   '/api/auth/signout-all',

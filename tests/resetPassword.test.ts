@@ -60,6 +60,16 @@ describe('POST /api/admin/users/:id/reset-password', () => {
         expect(res.text).toBe('Use Change password for your own account.');
     });
 
+    it('lets an Admin reset another Admin', async () => {
+        const otherAdminID = await insertUser('OtherAdmin', { isAdmin: true, password: await bcrypt.hash(PASSWORD, 4) });
+
+        expect((await reset(otherAdminID)).status).toBe(204);
+
+        const other = (await (await usersCollection()).findOne({ _id: otherAdminID }))!;
+        expect(other.mustChangePassword).toBe(true);
+        expect(await bcrypt.compare(TEMPORARY, other.password)).toBe(true);
+    });
+
     it('returns 404 for an unknown user', async () => {
         expect((await reset(new ObjectId())).status).toBe(404);
     });
@@ -148,12 +158,24 @@ describe('while a password change is required', () => {
         expect((await dashboard(refreshed.body.accessToken)).body).toEqual({ code: 'password_change_required' });
     });
 
-    it('still allows signing out of every device', async () => {
+    it('still allows ending every Session', async () => {
+        const signedIn = await signInWith(TEMPORARY);
+
+        const res = await request(app).post('/api/auth/signout-all').set('Authorization', `Bearer ${signedIn.body.accessToken}`);
+
+        expect(res.status).toBe(200);
+        expect((await refresh(cookieFrom(signedIn))).status).toBe(401);
+    });
+
+    it('lets change-password through to its own checks', async () => {
         const { body } = await signInWith(TEMPORARY);
 
-        const res = await request(app).post('/api/auth/signout-all').set('Authorization', `Bearer ${body.accessToken}`);
+        const res = await request(app).post('/api/auth/change-password')
+            .set('Authorization', `Bearer ${body.accessToken}`)
+            .send({ currentPassword: 'wrong-temporary', newPassword: NEW_PASSWORD });
 
-        expect(res.status).not.toBe(403);
+        expect(res.status).toBe(400);
+        expect(res.text).toBe('Current password is incorrect');
     });
 
     it('lifts the block once the password is changed and the token refreshed', async () => {
