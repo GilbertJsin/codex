@@ -1,6 +1,7 @@
 <script lang="ts">
     import axios from "axios";
     import io from 'socket.io-client';
+    import { onDestroy } from 'svelte';
     import { get } from 'svelte/store';
     import { user, socket, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword, refreshAccessToken } from '../stores';
     import { handshakeAuth, wireGameSocket } from '../socketAuth';
@@ -17,9 +18,9 @@
     // initialises socket; the server refuses it without a valid access token in the handshake, so it
     // only connects once loadGame's request has made sure there is one (after a reload there isn't yet)
     socket.set(io({ auth: handshakeAuth(() => get(accessToken)), autoConnect: false }));
-    // every connect joins the Campaign's room, and the server sends back not_in_campaign if they aren't the Owner or
-    // a Player; when the access token expires or is refused, it refreshes once and reconnects, or signs out
-    wireGameSocket($socket, {
+    // every connect joins the Campaign's room; when the access token expires or is refused, it refreshes once and
+    // reconnects, or signs out. Refused at join, kicked or the Campaign deleted: the socket ends and the User goes to the dashboard
+    const gameSocket = wireGameSocket($socket, {
         roomID: params.id,
         refresh: () => get(refreshAccessToken)(),
         onSignedOut: () => replace('/auth'),
@@ -33,7 +34,7 @@
 			const response = await axios.get(`/api/game/${params.id}`);
                         
 			user.set(response.data.userInfo);
-            $socket.connect();
+            gameSocket.connect();
 			return $user.gameData;
 		}
 		catch (err){
@@ -41,9 +42,8 @@
 		}
 	}
 
-    // the server has taken this socket out of the Campaign's room; there is nothing left to show here
-    $socket.on('kicked-from-campaign', () => replace('/'));
-    $socket.on('campaign-deleted', () => replace('/'));
+    // leaving the game screen ends its socket, so it doesn't refresh or join the Campaign's room again behind another screen
+    onDestroy(() => gameSocket.close());
 
     /**
      * Formats modifier to show plus signs if the modifier is positive

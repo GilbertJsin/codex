@@ -36,6 +36,7 @@ export interface GameSocket {
     on(event: string, listener: (...args: any[]) => void): unknown;
     emit(event: string, ...args: any[]): unknown;
     connect(): unknown;
+    disconnect(): unknown;
 }
 
 export interface GameSocketDeps extends SocketConnectErrorDeps, JoinRoomAckDeps {
@@ -50,17 +51,35 @@ export interface GameSocketDeps extends SocketConnectErrorDeps, JoinRoomAckDeps 
 // connect with invalid_token, the client refreshes once and connects again; if the refresh fails it signs out.
 // Any other server-side disconnect, such as the Session ending, is final.
 // Every connect joins the Campaign's room again: the server keeps nothing else per socket.
+// The socket ends for good when the game screen closes it, or when the User is no longer in the Campaign (refused at
+// join, kicked, or the Campaign deleted), so an old socket never refreshes or joins again behind another screen.
 export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
     let tokenExpired = false;
     // set by a refresh, cleared by the connect it leads to: a token refused straight after a refresh means signing out
     let refreshed = false;
+    let closed = false;
+
+    const close = () => {
+        closed = true;
+        socket.disconnect();
+    };
+
+    const notInCampaign = () => {
+        close();
+        deps.onNotInCampaign();
+    };
 
     const refreshAndReconnect = async () => {
         refreshed = true;
-        if (await deps.refresh()) {
+        const refreshedToken = await deps.refresh();
+        if (closed) {
+            return;
+        }
+        if (refreshedToken) {
             socket.connect();
         }
         else {
+            close();
             deps.onSignedOut();
         }
     };
@@ -68,8 +87,12 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
     socket.on('connect', () => {
         tokenExpired = false;
         refreshed = false;
-        socket.emit('join-room', { roomID: deps.roomID }, createJoinRoomAckHandler(deps));
+        socket.emit('join-room', { roomID: deps.roomID }, createJoinRoomAckHandler({ onNotInCampaign: notInCampaign }));
     });
+
+    // the server has taken this socket out of the Campaign's room; there is nothing left to show
+    socket.on('kicked-from-campaign', notInCampaign);
+    socket.on('campaign-deleted', notInCampaign);
 
     socket.on('token-expired', () => {
         tokenExpired = true;
@@ -88,10 +111,19 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
             return;
         }
         if (refreshed) {
+            close();
             deps.onSignedOut();
         }
         else {
             refreshAndReconnect();
         }
     });
+
+    return {
+        // the first connect; nothing once closed, as the screen may be gone by the time it is ready to connect
+        connect: () => {
+            if (!closed) socket.connect();
+        },
+        close,
+    };
 };
