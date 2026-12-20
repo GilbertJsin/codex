@@ -40,6 +40,10 @@
 		}
 	}
 
+    // the server has taken this socket out of the Campaign's room; there is nothing left to show here
+    $socket.on('kicked-from-campaign', () => replace('/'));
+    $socket.on('campaign-deleted', () => replace('/'));
+
     $socket.on('user-joined-room', (joinedUser: UserIDPair) => {
 
         // if you are the owner, and user joins
