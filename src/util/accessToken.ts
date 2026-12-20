@@ -3,13 +3,17 @@ import { ObjectId } from 'mongodb';
 import { codexIssuer } from './issuer';
 import { SIGNING_ALGORITHM, signingKeys } from './signingKeys';
 
-// Tokens for Codex itself; tokens for Torchlit are a separate concern.
+// Tokens for Codex itself.
 export const ACCESS_TOKEN_AUDIENCE = 'codex';
+// Tokens Codex issues to Torchlit (docs/adr/0003). Only the endpoints Torchlit needs accept them.
+export const TORCHLIT_AUDIENCE = 'torchlit';
+
+export type AccessTokenAudience = typeof ACCESS_TOKEN_AUDIENCE | typeof TORCHLIT_AUDIENCE;
 
 // The one place access tokens are signed: RS256 with the current key, its thumbprint as kid.
 // Claims follow OIDC (sub, preferred_username, iss, aud, iat, exp); sid is the session _id and
 // mustChangePassword is only there when true, both as private claims.
-export const signAccessToken = (user: { _id: ObjectId, username: string, mustChangePassword?: boolean }, sessionId: ObjectId): string => {
+export const signAccessToken = (user: { _id: ObjectId, username: string, mustChangePassword?: boolean }, sessionId: ObjectId, audience: AccessTokenAudience = ACCESS_TOKEN_AUDIENCE): string => {
     const { privateKey, kid } = signingKeys().current;
     return jwt.sign(
         {
@@ -23,7 +27,7 @@ export const signAccessToken = (user: { _id: ObjectId, username: string, mustCha
             keyid: kid,
             subject: user._id.toString(),
             issuer: codexIssuer(),
-            audience: ACCESS_TOKEN_AUDIENCE,
+            audience,
             expiresIn: '600s',
         },
     );
