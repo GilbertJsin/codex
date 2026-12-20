@@ -11,10 +11,9 @@ export const SIGNING_ALGORITHM = 'RS256';
 const MODULUS_LENGTH = 2048;
 const DEFAULT_KEYS_DIR = 'keys';
 
-export type KeySlot = 'current' | 'previous';
+type KeySlot = 'current' | 'previous';
 
 export interface SigningKey {
-    slot: KeySlot,
     kid: string,
     privateKey: KeyObject,
     publicKey: KeyObject,
@@ -56,7 +55,7 @@ const readKey = (dir: string, slot: KeySlot): SigningKey | undefined => {
         throw new Error(`${file} is a ${bits}-bit RSA key; at least ${MODULUS_LENGTH} bits are required`);
     }
     const publicKey = createPublicKey(privateKey);
-    return { slot, kid: jwkThumbprint(publicKey), privateKey, publicKey };
+    return { kid: jwkThumbprint(publicKey), privateKey, publicKey };
 };
 
 const generateKeyPem = (): string => {
@@ -148,6 +147,10 @@ export const rotateKeys = (dir: string): Rotation => {
     const keys = loadSigningKeys(dir);
     return { current: keys.current.kid, previous: keys.previous?.kid, warning };
 };
+
+// How the startup log and yarn rotate-keys name the keys: "current key <kid>, previous key <kid>".
+export const describeKeys = ({ current, previous }: { current: string, previous?: string }): string =>
+    `current key ${current}${previous ? `, previous key ${previous}` : ''}`;
 
 let loaded: SigningKeys | undefined;
 
