@@ -2,8 +2,8 @@ import { createHash, timingSafeEqual } from 'crypto';
 
 // Torchlit is the one registered client of Codex's OAuth endpoints (docs/adr/0003), configured
 // only through TORCHLIT_CLIENT_ID, TORCHLIT_CLIENT_SECRET and TORCHLIT_REDIRECT_URIS (comma-separated).
-// With all three unset the OAuth endpoints are off; with only some set, or an invalid redirect URI,
-// Codex refuses to start. Validated on first use, then kept: Codex reads it once, on start.
+// With all three unset the OAuth endpoints are off; with only some set, a client secret under 32 characters
+// or an invalid redirect URI, Codex refuses to start. Validated on first use, then kept: Codex reads it once, on start.
 export interface TorchlitClient {
     clientId: string;
     clientSecret: string;
@@ -28,6 +28,17 @@ const required = (name: string): string => {
     return value;
 };
 
+// Long enough that guessing it, even at the client authentication limit's pace, is hopeless.
+export const MIN_CLIENT_SECRET_LENGTH = 32;
+
+const clientSecret = (): string => {
+    const secret = required('TORCHLIT_CLIENT_SECRET');
+    if (secret.length < MIN_CLIENT_SECRET_LENGTH) {
+        throw new Error(`TORCHLIT_CLIENT_SECRET must be at least ${MIN_CLIENT_SECRET_LENGTH} characters`);
+    }
+    return secret;
+};
+
 const parseRedirectUris = (list: string): string[] => {
     const uris = list.split(',').map((uri) => uri.trim());
     if (uris.some((uri) => uri === '')) {
@@ -50,7 +61,7 @@ export const torchlitClient = (): TorchlitClient | null => {
     }
     client = {
         clientId: required('TORCHLIT_CLIENT_ID'),
-        clientSecret: required('TORCHLIT_CLIENT_SECRET'),
+        clientSecret: clientSecret(),
         redirectUris: parseRedirectUris(required('TORCHLIT_REDIRECT_URIS')),
     };
     return client;

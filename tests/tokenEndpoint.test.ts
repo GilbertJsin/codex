@@ -124,7 +124,7 @@ describe('POST /api/auth/token, client authentication', () => {
     it.each([
         ['no client credentials', null],
         ['a wrong client secret', `Basic ${Buffer.from('torchlit:wrong').toString('base64')}`],
-        ['an unknown client id', `Basic ${Buffer.from('other:torchlit-test-secret').toString('base64')}`],
+        ['an unknown client id', `Basic ${Buffer.from('other:torchlit-test-secret-at-least-32-characters').toString('base64')}`],
     ])('answers 401 invalid_client, for %s, and keeps the code usable', async (_, authorization) => {
         const { cookie } = await signIn();
         const code = await issueCode(cookie);
@@ -142,7 +142,7 @@ describe('POST /api/auth/token, client authentication', () => {
         const code = await issueCode(cookie);
 
         const res = await token({ grant_type: 'authorization_code', code, code_verifier: CODE_VERIFIER, redirect_uri: REDIRECT_URI,
-            client_id: 'torchlit', client_secret: 'torchlit-test-secret' }, null);
+            client_id: 'torchlit', client_secret: 'torchlit-test-secret-at-least-32-characters' }, null);
 
         expect(res.status).toBe(200);
     });

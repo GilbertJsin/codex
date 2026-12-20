@@ -16,9 +16,12 @@ const withConfig = (config: Config, fn: () => void) => {
     }
 };
 
+// Codex asks for at least 32 characters.
+const SECRET = 's3cret-s3cret-s3cret-s3cret-s3cret';
+
 const FULL: Config = {
     TORCHLIT_CLIENT_ID: 'torchlit',
-    TORCHLIT_CLIENT_SECRET: 's3cret',
+    TORCHLIT_CLIENT_SECRET: SECRET,
     TORCHLIT_REDIRECT_URIS: 'https://torchlit.example.org/callback',
 };
 
@@ -26,7 +29,7 @@ describe('Torchlit client configuration', () => {
     it('is the one registered client when all three variables are set', () => {
         withConfig(FULL, () => expect(torchlitClient()).toEqual({
             clientId: 'torchlit',
-            clientSecret: 's3cret',
+            clientSecret: SECRET,
             redirectUris: ['https://torchlit.example.org/callback'],
         }));
     });
@@ -43,6 +46,7 @@ describe('Torchlit client configuration', () => {
         ['a redirect URI is not a URL', { ...FULL, TORCHLIT_REDIRECT_URIS: 'torchlit/callback' }, 'TORCHLIT_REDIRECT_URIS has an invalid URI: torchlit/callback'],
         ['a redirect URI is not http or https', { ...FULL, TORCHLIT_REDIRECT_URIS: 'javascript:alert(1)' }, 'TORCHLIT_REDIRECT_URIS has an invalid URI: javascript:alert(1)'],
         ['a redirect URI has a fragment', { ...FULL, TORCHLIT_REDIRECT_URIS: 'https://torchlit.example.org/cb#x' }, 'TORCHLIT_REDIRECT_URIS has an invalid URI: https://torchlit.example.org/cb#x'],
+        ['the client secret is under 32 characters', { ...FULL, TORCHLIT_CLIENT_SECRET: 'x'.repeat(31) }, 'TORCHLIT_CLIENT_SECRET must be at least 32 characters'],
         ['the list has an empty entry', { ...FULL, TORCHLIT_REDIRECT_URIS: 'https://torchlit.example.org/cb,,' }, 'TORCHLIT_REDIRECT_URIS has an empty entry'],
     ])('refuses the configuration when %s', (_, config, message) => {
         withConfig(config, () => expect(() => torchlitClient()).toThrow(message));
@@ -58,7 +62,7 @@ describe('Torchlit client configuration', () => {
             torchlitClient();
             process.env.TORCHLIT_CLIENT_SECRET = 'changed';
 
-            expect(torchlitClient()!.clientSecret).toBe('s3cret');
+            expect(torchlitClient()!.clientSecret).toBe(SECRET);
         });
     });
 });
@@ -98,34 +102,34 @@ describe('client authentication', () => {
     const viaBody = (body: object) => ({ headers: {}, body });
 
     it('accepts Torchlit\'s id and secret as HTTP Basic', () => {
-        withConfig(FULL, () => expect(authenticateClient(viaBasic(basic('torchlit', 's3cret')))).toBe(true));
+        withConfig(FULL, () => expect(authenticateClient(viaBasic(basic('torchlit', SECRET)))).toBe(true));
     });
 
     it('accepts Torchlit\'s id and secret as client_id and client_secret body parameters', () => {
-        withConfig(FULL, () => expect(authenticateClient(viaBody({ client_id: 'torchlit', client_secret: 's3cret' }))).toBe(true));
+        withConfig(FULL, () => expect(authenticateClient(viaBody({ client_id: 'torchlit', client_secret: SECRET }))).toBe(true));
     });
 
     it('decodes form-encoded HTTP Basic credentials (RFC 6749 section 2.3.1)', () => {
-        withConfig({ ...FULL, TORCHLIT_CLIENT_SECRET: 'a:b c%' }, () =>
-            expect(authenticateClient(viaBasic(basic('torchlit', 'a%3Ab+c%25')))).toBe(true));
+        withConfig({ ...FULL, TORCHLIT_CLIENT_SECRET: `a:b c%${SECRET}` }, () =>
+            expect(authenticateClient(viaBasic(basic('torchlit', `a%3Ab+c%25${SECRET}`)))).toBe(true));
     });
 
     it.each([
         ['a wrong secret over Basic', viaBasic(basic('torchlit', 'wrong'))],
         ['a wrong secret in the body', viaBody({ client_id: 'torchlit', client_secret: 'wrong' })],
-        ['a longer secret', viaBody({ client_id: 'torchlit', client_secret: 's3cretX' })],
-        ['a wrong client id', viaBody({ client_id: 'other', client_secret: 's3cret' })],
+        ['a longer secret', viaBody({ client_id: 'torchlit', client_secret: `${SECRET}X` })],
+        ['a wrong client id', viaBody({ client_id: 'other', client_secret: SECRET })],
         ['no secret', viaBody({ client_id: 'torchlit' })],
         ['no credentials at all', viaBody({})],
-        ['a non-string secret', viaBody({ client_id: 'torchlit', client_secret: ['s3cret'] })],
-        ['a non-Basic authorization header', viaBasic('Bearer s3cret')],
+        ['a non-string secret', viaBody({ client_id: 'torchlit', client_secret: [SECRET] })],
+        ['a non-Basic authorization header', viaBasic(`Bearer ${SECRET}`)],
         ['malformed Basic credentials', viaBasic('Basic !!!')],
-        ['both Basic and body credentials', viaBasic(basic('torchlit', 's3cret'), { client_id: 'torchlit', client_secret: 's3cret' })],
+        ['both Basic and body credentials', viaBasic(basic('torchlit', SECRET), { client_id: 'torchlit', client_secret: SECRET })],
     ])('refuses %s', (_, req) => {
         withConfig(FULL, () => expect(authenticateClient(req)).toBe(false));
     });
 
     it('refuses every client when Torchlit Sign-in is off', () => {
-        withConfig({}, () => expect(authenticateClient(viaBody({ client_id: 'torchlit', client_secret: 's3cret' }))).toBe(false));
+        withConfig({}, () => expect(authenticateClient(viaBody({ client_id: 'torchlit', client_secret: SECRET }))).toBe(false));
     });
 });

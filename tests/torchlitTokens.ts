@@ -8,7 +8,7 @@ export const REDIRECT_URI = 'https://torchlit.test/auth/callback';
 // RFC 7636 appendix B's example verifier and its S256 challenge.
 export const CODE_VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
 export const CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
-export const BASIC = `Basic ${Buffer.from('torchlit:torchlit-test-secret').toString('base64')}`;
+export const BASIC = `Basic ${Buffer.from('torchlit:torchlit-test-secret-at-least-32-characters').toString('base64')}`;
 export const PASSWORD = 'hunter22';
 
 // Verifies a Torchlit access token the way Torchlit would.

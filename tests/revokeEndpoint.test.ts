@@ -89,7 +89,7 @@ describe('POST /api/auth/revoke', () => {
     it('accepts the client credentials as form parameters', async () => {
         const { refreshToken } = await signInToTorchlit();
 
-        const res = await revoke({ token: refreshToken, client_id: 'torchlit', client_secret: 'torchlit-test-secret' }, null);
+        const res = await revoke({ token: refreshToken, client_id: 'torchlit', client_secret: 'torchlit-test-secret-at-least-32-characters' }, null);
 
         expect(res.status).toBe(200);
         expect((await refresh(refreshToken)).body).toEqual({ error: 'invalid_grant' });

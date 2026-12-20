@@ -15,5 +15,5 @@ process.env.KEYS_DIR = mkdtempSync(path.join(tmpdir(), 'codex-test-keys-'));
 process.env.CODEX_ISSUER = 'https://codex.test';
 // Torchlit Sign-in on, with one registered client; files testing it off set these empty before their imports.
 process.env.TORCHLIT_CLIENT_ID = 'torchlit';
-process.env.TORCHLIT_CLIENT_SECRET = 'torchlit-test-secret';
+process.env.TORCHLIT_CLIENT_SECRET = 'torchlit-test-secret-at-least-32-characters';
 process.env.TORCHLIT_REDIRECT_URIS = 'https://torchlit.test/auth/callback';
