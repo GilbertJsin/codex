@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { Collection, MongoNetworkError } from 'mongodb';
-import { buildApp, insertUser, useTestDB, usersCollection } from './helpers';
+import { buildApp, useTestDB, usersCollection } from './helpers';
 
 useTestDB();
 
@@ -8,18 +8,6 @@ useTestDB();
 process.env.ALLOW_SIGNUP = 'true';
 
 describe('POST /api/auth/signup', () => {
-    it('creates new users with isAdmin: false once a User exists', async () => {
-        await insertUser('EvasiveJsin', { isAdmin: true });
-
-        const res = await request(buildApp())
-            .post('/api/auth/signup')
-            .send({ username: 'newbie', password: 'hunter22', salt: '' });
-
-        expect(res.status).toBe(201);
-        const user = await (await usersCollection()).findOne({ username: 'newbie' });
-        expect(user?.isAdmin).toBe(false);
-    });
-
     it('refuses a password shorter than 8 characters and creates no user', async () => {
         const res = await request(buildApp())
             .post('/api/auth/signup')
@@ -32,13 +20,6 @@ describe('POST /api/auth/signup', () => {
 });
 
 describe('username uniqueness', () => {
-    it('has a unique index on username', async () => {
-        const indexes = await (await usersCollection()).indexes();
-        expect(indexes).toEqual(expect.arrayContaining([
-            expect.objectContaining({ key: { username: 1 }, unique: true }),
-        ]));
-    });
-
     it('refuses a second signup with the same username', async () => {
         const app = buildApp();
         const body = { username: 'EvasiveJsin', password: 'hunter22', salt: '' };

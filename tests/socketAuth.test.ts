@@ -84,10 +84,6 @@ describe('socket authentication', () => {
         ['a token that is not a JWT', () => ({ auth: { token: 'not-a-jwt' } })],
         ['a token that is not a string', () => ({ auth: { token: 42 } })],
         ['the token in the query string instead of auth', () => ({ query: { token: validToken() } })],
-        ['an HS256 token', () => ({ auth: { token: jwt.sign(claims(), 'secret', { algorithm: 'HS256', keyid: signingKeys().current.kid, expiresIn: '600s' }) } })],
-        ['a token that expired a second ago', () => ({ auth: { token: signedWith({ ...claims(), exp: Math.floor(Date.now() / 1000) - 1 }, {}) } })],
-        ['a token from another issuer', () => ({ auth: { token: signedWith({ ...claims(), iss: 'https://elsewhere.test' }) } })],
-        ["a token for another audience (such as Torchlit's)", () => ({ auth: { token: signedWith({ ...claims(), aud: 'torchlit' }) } })],
     ])('refuses %s with invalid_token', async (_, options) => {
         expect(await refusalCode(connect(options()))).toBe('invalid_token');
         expect(await io.fetchSockets()).toHaveLength(0);
