@@ -132,12 +132,13 @@ describe("kicking a Player removes their sockets from the Campaign's room", () =
         await kick(playerID);
         await kicked;
 
-        const joinNotices = recorder(kickedTab, 'user-joined-room');
-        const ownerHears = received(owner, 'user-joined-room');
-        await inRoom(otherPlayerID, campaignID);
+        const roomMessages = recorder(kickedTab, 'chat-message');
+        const ownerHears = received(owner, 'chat-message');
+        const otherPlayer = await inRoom(otherPlayerID, campaignID);
+        otherPlayer.emit('chat-message', { senderInfo: {}, messageText: 'hello', gameID: campaignID, messageMode: 0 });
         await ownerHears;
         await settle();
-        expect(joinNotices).not.toHaveBeenCalled();
+        expect(roomMessages).not.toHaveBeenCalled();
 
         expect(await join(kickedTab, campaignID)).toEqual({ ok: false, code: 'not_in_campaign' });
         expect(await roomsOf(kickedTab)).not.toContain(campaignID);
