@@ -37,23 +37,23 @@ describe('resetPassword', () => {
         expect((await signInWith(PASSWORD)).status).toBe(403);
     });
 
-    it('ends every Session the User had, so none of their devices can refresh', async () => {
-        const devices = await Promise.all([signInWith(PASSWORD), signInWith(PASSWORD)]);
+    it('ends every Session the User had, so none of them can refresh', async () => {
+        const sessions = await Promise.all([signInWith(PASSWORD), signInWith(PASSWORD)]);
 
         await resetPassword(playerID, TEMPORARY);
 
-        for (const device of devices) {
-            expect((await refresh(cookieFrom(device))).status).toBe(401);
+        for (const session of sessions) {
+            expect((await refresh(cookieFrom(session))).status).toBe(401);
         }
     });
 
     it('reports an unknown User and changes nobody', async () => {
-        const device = await signInWith(PASSWORD);
+        const session = await signInWith(PASSWORD);
 
         expect(await resetPassword(new ObjectId(), TEMPORARY)).toBe(false);
 
         expect((await signInWith(PASSWORD)).status).toBe(200);
-        expect((await refresh(cookieFrom(device))).status).toBe(200);
+        expect((await refresh(cookieFrom(session))).status).toBe(200);
     });
 });
 
@@ -81,10 +81,11 @@ describe('yarn reset-password', () => {
         expect(res.status).toBe(200);
         expect(res.body.mustChangePassword).toBe(true);
         expect((await signInWith(PASSWORD)).status).toBe(403);
+        expect(result.stdout).toMatch(/when their access token expires/);
     }, 35000);
 
     it('stops with an error for an unknown username, and changes nobody', async () => {
-        const device = await signInWith(PASSWORD);
+        const session = await signInWith(PASSWORD);
 
         const result = run('nobody');
 
@@ -92,6 +93,6 @@ describe('yarn reset-password', () => {
         expect(result.stderr).toMatch(/no User is named 'nobody'/);
         expect(result.stdout).not.toMatch(/Temporary Password/);
         expect((await signInWith(PASSWORD)).status).toBe(200);
-        expect((await refresh(cookieFrom(device))).status).toBe(200);
+        expect((await refresh(cookieFrom(session))).status).toBe(200);
     }, 35000);
 });
