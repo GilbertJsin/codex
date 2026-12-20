@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'crypto';
+import { Response } from 'express';
 
 // Torchlit is the one registered client of Codex's OAuth endpoints (docs/adr/0003), configured
 // only through TORCHLIT_CLIENT_ID, TORCHLIT_CLIENT_SECRET and TORCHLIT_REDIRECT_URIS (comma-separated).
@@ -67,6 +68,12 @@ export const torchlitClient = (): TorchlitClient | null => {
     return client;
 };
 
+// True only for Torchlit's own client_id, while Torchlit Sign-in is on.
+export const isRegisteredClientId = (id: unknown): boolean => {
+    const registered = torchlitClient();
+    return registered !== null && typeof id === 'string' && id === registered.clientId;
+};
+
 // True only for a string equal to one of Torchlit's registered redirect URIs: never matched by prefix,
 // normalised or case-folded, so a look-alike URI can't receive a one-time code.
 export const isRegisteredRedirectUri = (uri: unknown): boolean => {
@@ -75,7 +82,7 @@ export const isRegisteredRedirectUri = (uri: unknown): boolean => {
 };
 
 // The parts of an Express request client authentication reads.
-export interface ClientRequest {
+interface ClientRequest {
     headers: { authorization?: string };
     body?: any;
 }
@@ -127,6 +134,13 @@ export const authenticateClient = (req: ClientRequest): boolean => {
     const idMatches = sameSecret(presented.clientId, registered.clientId);
     const secretMatches = sameSecret(presented.clientSecret, registered.clientSecret);
     return idMatches && secretMatches;
+};
+
+// The answer to a request authenticateClient refused (RFC 6749 section 5.2): 401 invalid_client,
+// with a Basic challenge when the client tried HTTP Basic.
+export const refuseClient = (req: ClientRequest, res: Response): Response => {
+    if (req.headers.authorization !== undefined) res.set('WWW-Authenticate', 'Basic realm="codex"');
+    return res.status(401).json({ error: 'invalid_client' });
 };
 
 // For tests that change the TORCHLIT_* variables: forgets the kept value so the next call reads them again.

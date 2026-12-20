@@ -6,7 +6,7 @@ import { getUserObj } from "../../../db/Mongo";
 import { redeemAuthCode } from "../../../services/authCodes";
 import { issueTorchlitToken, revokeSessionByTorchlitToken, rotateTorchlitToken } from "../../../services/sessions";
 import { ACCESS_TOKEN_LIFETIME_SECONDS, signAccessToken, TORCHLIT_AUDIENCE } from "../../../util/accessToken";
-import { authenticateClient, torchlitClient } from "../../../util/torchlitClient";
+import { authenticateClient, isRegisteredClientId, refuseClient } from "../../../util/torchlitClient";
 
 // RFC 7636 section 4.1: 43 to 128 unreserved characters.
 const CODE_VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
@@ -25,23 +25,19 @@ export default class TokenController extends RouteController {
         this.res.set('Cache-Control', 'no-store');
         this.res.set('Pragma', 'no-cache');
         try {
-            if (!authenticateClient(this.req)) return this.invalidClient();
+            if (!authenticateClient(this.req)) {
+                logger.info({ status: 401 }, `token request with wrong or missing client credentials`);
+                return refuseClient(this.req, this.res);
+            }
             const grantType = this.req.body?.grant_type;
             if (grantType === 'authorization_code') return await this.authorizationCode();
             if (grantType === 'refresh_token') return await this.refreshToken();
             if (typeof grantType !== 'string') return this.error('invalid_request', 'token request without a grant_type');
             return this.error('unsupported_grant_type', 'token request for a grant Codex does not offer');
         } catch (error) {
-            logger.warn({ error, status: 500 }, `token request failed`);
+            logger.error({ error, status: 500 }, `token request failed`);
             return this.res.status(500).json({ error: 'server_error' });
         }
-    }
-
-    // RFC 6749 section 5.2: 401, with a Basic challenge when the client tried HTTP Basic.
-    private invalidClient(): Response {
-        logger.info({ status: 401 }, `token request with wrong or missing client credentials`);
-        if (this.req.headers.authorization !== undefined) this.res.set('WWW-Authenticate', 'Basic realm="codex"');
-        return this.res.status(401).json({ error: 'invalid_client' });
     }
 
     private error(error: 'invalid_request' | 'invalid_grant' | 'unsupported_grant_type', message: string): Response {
@@ -69,7 +65,7 @@ export default class TokenController extends RouteController {
         // redeeming uses the code up, so a wrong verifier or redirect URI still burns it
         const redeemed = await redeemAuthCode(code);
         if (!redeemed) return this.error('invalid_grant', 'code exchange with an unknown, expired or used code');
-        if (redeemed.clientId !== torchlitClient()?.clientId || redeemed.redirectUri !== redirect_uri
+        if (!isRegisteredClientId(redeemed.clientId) || redeemed.redirectUri !== redirect_uri
             || !matchesChallenge(code_verifier, redeemed.codeChallenge)) {
             return this.error('invalid_grant', 'code exchange that does not match the code\'s client, redirect URI or PKCE challenge');
         }

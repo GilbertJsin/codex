@@ -3,8 +3,8 @@ import RouteController from "../RouteController";
 import logger from "../../../logger";
 import { getUserObj } from "../../../db/Mongo";
 import { issueAuthCode } from "../../../services/authCodes";
-import { findSessionByToken } from "../../../services/sessions";
-import { isRegisteredRedirectUri, torchlitClient } from "../../../util/torchlitClient";
+import { findSessionByCookieToken } from "../../../services/sessions";
+import { isRegisteredClientId, isRegisteredRedirectUri } from "../../../util/torchlitClient";
 
 // Shown instead of redirecting when the request can't be trusted to name Torchlit's own redirect URI
 // (RFC 6749 section 4.1.2.1): an unknown client_id or an unlisted redirect_uri is never redirected to.
@@ -43,7 +43,7 @@ export default class AuthorizeController extends RouteController {
         try {
             return await this.authorize();
         } catch (error) {
-            logger.warn({ error, status: 500 }, `authorize failed`);
+            logger.error({ error, status: 500 }, `authorize failed`);
             return this.res.status(500).type('html').send(ERROR_PAGE);
         }
     }
@@ -51,7 +51,7 @@ export default class AuthorizeController extends RouteController {
     private async authorize(): Promise<Response | void> {
         const { client_id, redirect_uri, response_type, state, code_challenge, code_challenge_method } = this.req.query;
 
-        if (client_id !== torchlitClient()?.clientId || !isRegisteredRedirectUri(redirect_uri)) {
+        if (!isRegisteredClientId(client_id) || !isRegisteredRedirectUri(redirect_uri)) {
             logger.info({ status: 400 }, `authorize request with an unknown client or redirect URI`);
             return this.res.status(400).type('html').send(ERROR_PAGE);
         }
@@ -69,7 +69,7 @@ export default class AuthorizeController extends RouteController {
 
         // No consent screen: Torchlit is Codex's own client. A refresh cookie means this device already has a Session.
         const refreshToken = this.req.cookies?._refresh_token;
-        const session = typeof refreshToken === 'string' ? await findSessionByToken(refreshToken) : null;
+        const session = typeof refreshToken === 'string' ? await findSessionByCookieToken(refreshToken) : null;
         const user = session ? await getUserObj(session.userId) : null;
 
         // a Temporary Password gets no code: the sign-in page shows the forced Password Change, then comes back here

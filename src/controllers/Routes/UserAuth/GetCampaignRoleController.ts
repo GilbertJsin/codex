@@ -25,7 +25,7 @@ export default class GetCampaignRoleController extends RouteController {
             return this.res.status(200).json({ role });
         }
         catch (error) {
-            logger.info({ userID, campaignID, error, status: 500 }, `failed to get the role of user '${userID}' in campaign '${campaignID}'`);
+            logger.error({ userID, campaignID, error, status: 500 }, `failed to get the role of user '${userID}' in campaign '${campaignID}'`);
             return this.res.status(500).end();
         }
     }

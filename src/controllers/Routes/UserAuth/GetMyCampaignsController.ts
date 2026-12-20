@@ -29,7 +29,7 @@ export default class GetMyCampaignsController extends RouteController {
             return this.res.status(200).json(body);
         }
         catch (error) {
-            logger.info({ userID, error, status: 500 }, `failed to list the campaigns of user '${userID}'`);
+            logger.error({ userID, error, status: 500 }, `failed to list the campaigns of user '${userID}'`);
             return this.res.status(500).end();
         }
     }

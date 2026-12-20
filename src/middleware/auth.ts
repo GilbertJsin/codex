@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import logger from "../logger";
-import { AccessTokenAudience, ACCESS_TOKEN_AUDIENCE, TORCHLIT_AUDIENCE } from "../util/accessToken";
+import { AcceptedAudiences, CODEX_AUDIENCE, TORCHLIT_AUDIENCE } from "../util/accessToken";
 import { TokenUser, verifyAccessToken } from "../util/verifyAccessToken";
 
 declare global {
@@ -17,7 +17,7 @@ const ALLOWED_WHILE_PASSWORD_CHANGE_REQUIRED = new Set([
 ]);
 
 // Builds the auth middleware for endpoints that accept access tokens with an aud in `audiences`.
-export const verifyTokenFor = (audiences: [AccessTokenAudience, ...AccessTokenAudience[]]) => (req: Request, res: Response, next: NextFunction) => {
+const verifyTokenFor = (audiences: AcceptedAudiences) => (req: Request, res: Response, next: NextFunction) => {
   const token = req.headers["authorization"]?.split(' ')[1]; // ! strips the "Bearer" part
 
   if (! token) {
@@ -38,10 +38,10 @@ export const verifyTokenFor = (audiences: [AccessTokenAudience, ...AccessTokenAu
 };
 
 // The default: Codex's own access tokens only.
-const verifyToken = verifyTokenFor([ACCESS_TOKEN_AUDIENCE]);
+const verifyToken = verifyTokenFor([CODEX_AUDIENCE]);
 
 // For the few endpoints Torchlit calls (docs/adr/0003): Codex's tokens or Torchlit's.
-export const verifyCodexOrTorchlitToken = verifyTokenFor([ACCESS_TOKEN_AUDIENCE, TORCHLIT_AUDIENCE]);
+export const verifyCodexOrTorchlitToken = verifyTokenFor([CODEX_AUDIENCE, TORCHLIT_AUDIENCE]);
 
 export default verifyToken;
   
