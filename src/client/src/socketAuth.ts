@@ -31,29 +31,29 @@ export const createJoinRoomAckHandler = (deps: JoinRoomAckDeps) => (ack: JoinRoo
     }
 };
 
-// The few parts of socket.io-client's Socket that wireGameSocket uses.
-export interface GameSocket {
+// The few parts of socket.io-client's Socket that wireCampaignSocket uses.
+export interface CampaignSocket {
     on(event: string, listener: (...args: any[]) => void): unknown;
     emit(event: string, ...args: any[]): unknown;
     connect(): unknown;
     disconnect(): unknown;
 }
 
-export interface GameSocketDeps extends SocketConnectErrorDeps, JoinRoomAckDeps {
+export interface CampaignSocketDeps extends SocketConnectErrorDeps, JoinRoomAckDeps {
     roomID: string;
     // the existing refresh flow; true if it got a new access token
     refresh: () => Promise<boolean>;
     onSignedOut: () => void;
 }
 
-// Keeps a game socket in its Campaign's room for as long as the User stays signed in.
+// Keeps a Campaign socket in its Campaign's room for as long as the User stays signed in.
 // When the server ends the socket because its access token expired (it says 'token-expired' first), or refuses a
 // connect with invalid_token, the client refreshes once and connects again; if the refresh fails it signs out.
 // Any other server-side disconnect, such as the Session ending, is final.
 // Every connect joins the Campaign's room again: the server keeps nothing else per socket.
-// The socket ends for good when the game screen closes it, or when the User is no longer in the Campaign (refused at
+// The socket ends for good when the Campaign screen closes it, or when the User is no longer in the Campaign (refused at
 // join, kicked, or the Campaign deleted), so an old socket never refreshes or joins again behind another screen.
-export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
+export const wireCampaignSocket = (socket: CampaignSocket, deps: CampaignSocketDeps) => {
     let tokenExpired = false;
     // set by a refresh, cleared by the connect it leads to: a token refused straight after a refresh means signing out
     let refreshed = false;

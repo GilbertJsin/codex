@@ -46,7 +46,7 @@ const signIn = async (username = 'player') => {
     return { accessToken: <string> res.body.accessToken, cookie };
 };
 
-// A game connection for a signed-in Session, connected and ready. Reconnection is on, as in the client.
+// A socket for a signed-in Session, connected and ready. Reconnection is on, as in the client.
 const connect = async (accessToken: string) => {
     const client = connectClient(url, { transports: ['websocket'], forceNew: true, auth: { token: accessToken } });
     clients.push(client);

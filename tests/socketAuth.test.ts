@@ -158,7 +158,7 @@ describe('joining a Campaign room', () => {
         expect(await roomsOf(owner)).toContain(campaignID);
     });
 
-    it("refuses a User who is neither the Owner nor a Player with not_in_campaign, and leaves them connected", async () => {
+    it("refuses a User who is neither the Campaign Owner nor a Player with not_in_campaign, and leaves them connected", async () => {
         const stranger = await connected(new ObjectId());
 
         expect(await join(stranger, { roomID: campaignID })).toEqual({ ok: false, code: 'not_in_campaign' });

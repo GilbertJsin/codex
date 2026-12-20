@@ -47,7 +47,7 @@ describe("client join-room acknowledgement", () => {
         expect(onNotInCampaign).toHaveBeenCalledTimes(1);
     });
 
-    it('stays in the game when the join is accepted', () => {
+    it('stays on the Campaign screen when the join is accepted', () => {
         const onNotInCampaign = jest.fn();
 
         createJoinRoomAckHandler({ onNotInCampaign })({ ok: true });

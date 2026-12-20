@@ -124,7 +124,7 @@ describe("kicking a Player removes their sockets from the Campaign's room", () =
         expect(tab1.connected).toBe(true);
     });
 
-    it("leaves the Owner, the other Players and the Player's other Campaigns alone", async () => {
+    it("leaves the Campaign Owner, the other Players and the Player's other Campaigns alone", async () => {
         const owner = await inRoom(ownerID, campaignID);
         const otherPlayer = await inRoom(otherPlayerID, campaignID);
         const kickedInOtherCampaign = await inRoom(playerID, otherCampaignID);
@@ -216,7 +216,7 @@ describe("deleting a Campaign removes every socket from its room", () => {
         .set('Authorization', `Bearer ${ownerToken()}`)
         .send({ campaignID: id });
 
-    it("sends campaign-deleted to the Owner and every Player in the room, and takes them all out of it", async () => {
+    it("sends campaign-deleted to the Campaign Owner and every Player in the room, and takes them all out of it", async () => {
         const owner = await inRoom(ownerID, campaignID);
         const player = await inRoom(playerID, campaignID);
         const otherPlayer = await inRoom(otherPlayerID, campaignID);

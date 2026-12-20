@@ -4,7 +4,7 @@
     import { onDestroy } from 'svelte';
     import { get } from 'svelte/store';
     import { user, socket, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword, refreshAccessToken } from '../stores';
-    import { handshakeAuth, wireGameSocket } from '../socketAuth';
+    import { handshakeAuth, wireCampaignSocket } from '../socketAuth';
     import { push, replace } from "svelte-spa-router";
     import Chat from "../components/Game/Chat/Chat.svelte";
     import GameInfo from "../components/Game/GameInfo.svelte";
@@ -20,7 +20,7 @@
     socket.set(io({ auth: handshakeAuth(() => get(accessToken)), autoConnect: false }));
     // every connect joins the Campaign's room; when the access token expires or is refused, it refreshes once and
     // reconnects, or signs out. Refused at join, kicked or the Campaign deleted: the socket ends and the User goes to the dashboard
-    const gameSocket = wireGameSocket($socket, {
+    const campaignSocket = wireCampaignSocket($socket, {
         roomID: params.id,
         refresh: () => get(refreshAccessToken)(),
         onSignedOut: () => replace('/auth'),
@@ -34,7 +34,7 @@
 			const response = await axios.get(`/api/game/${params.id}`);
                         
 			user.set(response.data.userInfo);
-            gameSocket.connect();
+            campaignSocket.connect();
 			return $user.gameData;
 		}
 		catch (err){
@@ -43,10 +43,10 @@
 	}
 
     // the dialog clears the flag once the Password Change is done and the access token is a clean one
-    $: if (!$mustChangePassword) gameSocket.passwordChanged();
+    $: if (!$mustChangePassword) campaignSocket.passwordChanged();
 
-    // leaving the game screen ends its socket, so it doesn't refresh or join the Campaign's room again behind another screen
-    onDestroy(() => gameSocket.close());
+    // leaving the Campaign screen ends its socket, so it doesn't refresh or join the Campaign's room again behind another screen
+    onDestroy(() => campaignSocket.close());
 
     /**
      * Formats modifier to show plus signs if the modifier is positive

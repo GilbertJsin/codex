@@ -46,7 +46,7 @@ beforeEach(async () => {
         players: [{ playerID }, { playerID: otherPlayerID }], npcs: [], monsters: [],
     });
     campaignID = insertedId.toString();
-    // the Player is in another Campaign too, which the Owner of the first one is not part of
+    // the Player is in another Campaign too, which the Campaign Owner of the first one is not part of
     const other = await campaigns.insertOne({
         name: 'Hot Springs Island', system: 'cairn', owner: otherPlayerID,
         players: [{ playerID }], npcs: [], monsters: [],
@@ -116,7 +116,7 @@ describe('chat-message', () => {
     it("is dropped when it names a Campaign whose room the sender has not joined", async () => {
         const owner = await joined(ownerID);
         const ownerGot = received(owner, 'chat-message');
-        // a member of the Campaign who has not joined its room, and a member of another Campaign
+        // a Player of the Campaign who has not joined its room, and a Player of another Campaign
         const notJoined = await connected(otherPlayerID);
         const elsewhere = await joined(playerID, otherCampaignID);
 

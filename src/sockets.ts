@@ -49,7 +49,7 @@ const authenticate = async (socket: CodexSocket, next: (err?: Error) => void) =>
         logger.info({ userID: user._id, sid: user.sid }, `socket refused: session '${user.sid}' has ended`);
         return next(refusal('invalid_token'));
     }
-    // Unlike the HTTP API, nothing a socket does is allowed while the User holds a Temporary Password.
+    // A User who holds a Temporary Password gets no socket until they have made the Password Change.
     if (user.mustChangePassword) {
         logger.info({ userID: user._id }, `socket refused: user '${user._id}' must change their password first`);
         return next(refusal('password_change_required'));
@@ -77,14 +77,14 @@ export const setUpSockets = (io: SocketIO) => {
     const socketsController = new SocketsController(io);
     io.use(authenticate);
 
-    // A Session's game connections end with it. The client does not reconnect after a server-side disconnect.
+    // A Session's sockets end with it. The client does not reconnect after a server-side disconnect.
     onSessionsEnded(sessionIds => {
         logger.info({ sessionIDs: sessionIds }, `disconnecting the sockets of ended sessions`);
         io.in(sessionIds.map(sessionRoom)).disconnectSockets(true);
     });
 
     // Whoever is removed from a Campaign is told, and taken out of its room (whose name is the Campaign id).
-    // They stay connected; joining again is refused, as they are no longer the Owner or a Player.
+    // They stay connected; joining again is refused, as they are no longer the Campaign Owner or a Player.
     onCampaignRemoval(async removal => {
         const { campaignID } = removal;
         if (removal.kind === 'campaign-deleted') {

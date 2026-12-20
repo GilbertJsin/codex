@@ -22,7 +22,7 @@
         try {
             // don't send socket emit if the character is an npc
             if ($user.gameData.owner !== character.playerID) {
-                // if you are the owner, send the change only to the player, and viceversa
+                // if you are the Campaign Owner, send the change only to the Player, and vice versa
                 const to = $user._id === $user.gameData.owner ? { playerID: character.playerID } : 'owner';
                 $socket.emit('change-character', { roomID: $params.id, to: to, character: character });
             }
