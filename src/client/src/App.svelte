@@ -9,6 +9,7 @@
 	import ChangePassword from "./components/Campaign/ChangePassword.svelte";
 	import Game from "./routes/Game.svelte";
 	import { axiosPublic } from "./axiosPublic";
+	import { createAuthErrorHandler } from "./refreshOnAuthError";
 	import mem from "mem";
     import { onMount } from "svelte";
     import { cssVarTheme } from "./util/util";
@@ -34,31 +35,12 @@
 
 	axios.interceptors.response.use(
 		(response) => response,
-		async (error) => {
-			const config = error?.config;
-
-			// not an expired token: a refresh would return the same claim, so open the forced dialog instead
-			if (error?.response?.data?.code === 'password_change_required') {
-				mustChangePassword.set(true);
-				return Promise.reject(error);
-			}
-
-			if (error?.response?.status === 403 && !config?.sent) {
-				config.sent = true;
-
-				const isTokenRefreshed = await memoizedRefreshToken();
-
-				if (isTokenRefreshed) {
-					config.headers = {
-						...config.headers,
-						authorization: `Bearer ${$accessToken}`,
-					};
-				}
-
-				return axios(config);
-			}
-			return Promise.reject(error);
-		}
+		createAuthErrorHandler({
+			refresh: () => memoizedRefreshToken(),
+			accessToken: () => $accessToken,
+			retry: (config) => axios(config),
+			onPasswordChangeRequired: () => mustChangePassword.set(true),
+		})
 	);
 
 	const refreshAccessToken = async () => {
