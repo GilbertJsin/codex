@@ -1,4 +1,4 @@
-import { createSocketConnectErrorHandler, handshakeAuth } from '../src/client/src/socketAuth';
+import { createJoinRoomAckHandler, createSocketConnectErrorHandler, handshakeAuth } from '../src/client/src/socketAuth';
 
 // Shaped like the Error socket.io-client hands to 'connect_error' when the server's middleware refuses it.
 const refusedWith = (code: string) => Object.assign(new Error(code), { data: { code } });
@@ -35,5 +35,23 @@ describe('client socket connect_error', () => {
         createSocketConnectErrorHandler({ onPasswordChangeRequired })(error);
 
         expect(onPasswordChangeRequired).not.toHaveBeenCalled();
+    });
+});
+
+describe("client join-room acknowledgement", () => {
+    it('sends the User back to the dashboard on not_in_campaign', () => {
+        const onNotInCampaign = jest.fn();
+
+        createJoinRoomAckHandler({ onNotInCampaign })({ ok: false, code: 'not_in_campaign' });
+
+        expect(onNotInCampaign).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays in the game when the join is accepted', () => {
+        const onNotInCampaign = jest.fn();
+
+        createJoinRoomAckHandler({ onNotInCampaign })({ ok: true });
+
+        expect(onNotInCampaign).not.toHaveBeenCalled();
     });
 });
