@@ -30,11 +30,12 @@ export default class SocketsController {
         this.langModule = new LangModule();
     }
 
-    private async getOwnerID(gameID: string) {
+    // The Campaign's Owner and Players, by User id.
+    private async getMembers(campaignID: string) {
         const campaignsCollection = <Collection<Document>> await getCollection('campaigns');
-        const campaignInfo = <Campaign> await campaignsCollection.findOne({ _id: new ObjectId(gameID) });
-        
-        return campaignInfo.owner.toString();
+        const campaign = <Campaign> await campaignsCollection.findOne({ _id: new ObjectId(campaignID) });
+
+        return { ownerID: campaign.owner.toString(), playerIDs: campaign.players.map(player => player.playerID.toString()) };
     }
 
     public async changeCharacter(_: Socket, data: ChangeCharacterEmit) {
@@ -57,8 +58,14 @@ export default class SocketsController {
      */
     public async joinRoom(socket: Socket, data: JoinRoomEmit, ack: (answer: JoinRoomAck) => void) {
         const userID = (<SocketUser> socket.data.user)._id.toString();
-        const ownerID = await this.getOwnerID(data.roomID);
+        const { ownerID, playerIDs } = await this.getMembers(data.roomID);
         const isOwner = userID === ownerID;
+
+        // checked only here: later events trust the socket's membership of the room
+        if (!isOwner && !playerIDs.includes(userID)) {
+            logger.info({ userID, roomID: data.roomID }, `user '${userID}' refused socket room '${data.roomID}': not in the campaign`);
+            return ack({ ok: false, code: 'not_in_campaign' });
+        }
 
         logger.info({ userID, roomID: data.roomID }, `user '${userID}' joined socket room '${data.roomID}' successfully`);
 
