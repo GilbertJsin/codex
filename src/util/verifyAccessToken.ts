@@ -13,10 +13,16 @@ export interface TokenUser {
   mustChangePassword?: boolean
 }
 
+// A valid access token: the User it names, and when it expires (seconds since the epoch; every token Codex signs has one).
+export interface VerifiedToken {
+  user: TokenUser,
+  exp: number | undefined
+}
+
 // The one place access tokens are checked, for the HTTP API and for sockets alike (docs/adr/0002):
 // only RS256, only a key Codex holds (found by kid), only Codex's iss and aud, and no clock tolerance.
 // Throws if the token is not valid.
-export const verifyAccessToken = (token: string): TokenUser => {
+export const verifyAccessToken = (token: string): VerifiedToken => {
   const kid = jwt.decode(token, { complete: true })?.header.kid;
   const key = kid ? signingKeys().findByKid(kid) : undefined;
   if (! key) {
@@ -40,9 +46,12 @@ export const verifyAccessToken = (token: string): TokenUser => {
   }
 
   return {
-    _id: new ObjectId(claims.sub),
-    username: claims.preferred_username,
-    sid: claims.sid,
-    mustChangePassword: claims.mustChangePassword === true
+    user: {
+      _id: new ObjectId(claims.sub),
+      username: claims.preferred_username,
+      sid: claims.sid,
+      mustChangePassword: claims.mustChangePassword === true
+    },
+    exp: typeof claims.exp === "number" ? claims.exp : undefined
   };
 };

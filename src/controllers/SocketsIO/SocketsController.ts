@@ -1,12 +1,11 @@
-import { Socket } from "socket.io";
-import SocketIO from "../../interfaces/SocketIO";
+import SocketIO, { CodexSocket, dataOf, SocketUser } from "../../interfaces/SocketIO";
 import { getCollection } from "../../db/Mongo";
 import { Collection, Document, ObjectId, WithId } from "mongodb";
 import Campaign from "../../interfaces/Campaign";
 import { DateTime } from "luxon";
 import MessageData from "../../interfaces/MessageData";
 import JoinRoomEmit, { JoinRoomAck } from "../../interfaces/emits/JoinRoomEmit";
-import { SocketUser, userRoom } from "../../sockets";
+import { userRoom } from "../../sockets";
 import ChangeCharacterEmit, { Addressee } from "../../interfaces/emits/ChangeCharacterEmit";
 import AddCharacterEmit from "../../interfaces/emits/AddCharacterEmit";
 import DeleteCharacterEmit from "../../interfaces/emits/DeleteCharacterEmit";
@@ -57,11 +56,11 @@ export default class SocketsController {
     }
 
     // The Campaign room the event names, if the sending socket has joined it; events naming any other are dropped.
-    private joinedRoom(socket: Socket, roomID: unknown, event: string) {
+    private joinedRoom(socket: CodexSocket, roomID: unknown, event: string) {
         if (typeof roomID === 'string' && socket.rooms.has(roomID)) {
             return roomID;
         }
-        logger.info({ userID: (<SocketUser> socket.data.user)._id, roomID, event }, `dropped '${event}': the socket has not joined that campaign's room`);
+        logger.info({ userID: dataOf(socket).user._id, roomID, event }, `dropped '${event}': the socket has not joined that campaign's room`);
         return null;
     }
 
@@ -86,9 +85,9 @@ export default class SocketsController {
         }
     }
 
-    public async changeCharacter(socket: Socket, data: Partial<ChangeCharacterEmit> | undefined) {
+    public async changeCharacter(socket: CodexSocket, data: Partial<ChangeCharacterEmit> | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, 'change-character');
-        const userID = roomID && await this.userIDOf(roomID, (<SocketUser> socket.data.user)._id.toString(), data?.to);
+        const userID = roomID && await this.userIDOf(roomID, dataOf(socket).user._id.toString(), data?.to);
         if (!roomID || !userID) {
             return;
         }
@@ -96,9 +95,9 @@ export default class SocketsController {
         this.emitTo(receivers.filter(id => id !== socket.id), 'change-character', data?.character);
     }
 
-    public async addCharacter(socket: Socket, data: Partial<AddCharacterEmit> | undefined) {
+    public async addCharacter(socket: CodexSocket, data: Partial<AddCharacterEmit> | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, 'add-character');
-        const ownerID = roomID && await this.userIDOf(roomID, (<SocketUser> socket.data.user)._id.toString(), 'owner');
+        const ownerID = roomID && await this.userIDOf(roomID, dataOf(socket).user._id.toString(), 'owner');
         if (!roomID || !ownerID) {
             return;
         }
@@ -106,9 +105,9 @@ export default class SocketsController {
         this.emitTo(receivers.filter(id => id !== socket.id), 'add-character', data?.character);
     }
 
-    public async deleteCharacter(socket: Socket, data: Partial<DeleteCharacterEmit> | undefined) {
+    public async deleteCharacter(socket: CodexSocket, data: Partial<DeleteCharacterEmit> | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, 'delete-character');
-        const senderID = (<SocketUser> socket.data.user)._id.toString();
+        const senderID = dataOf(socket).user._id.toString();
         const ownerID = roomID && await this.userIDOf(roomID, senderID, 'owner');
         if (!roomID || !ownerID) {
             return;
@@ -141,8 +140,8 @@ export default class SocketsController {
     }
 
     // Puts the socket in the Campaign's room if its User is the Campaign Owner or a Player; events are addressed to people in that room.
-    public async joinRoom(socket: Socket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
-        const userID = (<SocketUser> socket.data.user)._id.toString();
+    public async joinRoom(socket: CodexSocket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
+        const userID = dataOf(socket).user._id.toString();
         const refuse = () => {
             logger.info({ userID, roomID: data?.roomID }, `user '${userID}' refused socket room: not in the campaign`);
             ack({ ok: false, code: 'not_in_campaign' });
@@ -172,13 +171,13 @@ export default class SocketsController {
     /**
      * Checks if message starts with roll command; if it does, rolls the dice; adds timestamp to the message and sends it
      */
-    public async handleMessage(senderSocket: Socket, messageData: MessageData) {
+    public async handleMessage(senderSocket: CodexSocket, messageData: MessageData) {
         const roomID = this.joinedRoom(senderSocket, messageData?.gameID, 'chat-message');
         if (!roomID) {
             return;
         }
         // the sender is whoever the token names; only their settings (how they look in the chat) come from the client
-        const sender = <SocketUser> senderSocket.data.user;
+        const sender = dataOf(senderSocket).user;
         messageData.senderInfo = { ...messageData.senderInfo, _id: sender._id.toString(), username: sender.username };
         // roll results and language data are the server's to work out from the text, below
         delete messageData.rollResult;

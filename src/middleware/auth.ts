@@ -22,7 +22,7 @@ const verifyToken = (req: Request, res: Response, next: NextFunction) => {
     return res.status(403).send("A token is required for authentication");
   }
   try {
-    req.user = verifyAccessToken(token);
+    req.user = verifyAccessToken(token).user;
   } catch (err) {
     logger.error({ error: err }, `JWT token is invalid`);
     return res.status(401).send("Invalid token");

@@ -1,19 +1,11 @@
-import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
-import { Server, Socket } from "socket.io";
 import SocketsController from "./controllers/SocketsIO/SocketsController";
+import SocketIO, { CodexSocket, dataOf, SocketUser } from "./interfaces/SocketIO";
 import logger from "./logger";
 import { onCampaignRemoval } from "./services/campaignRemovals";
 import { sessionExists } from "./services/sessions";
 import { onSessionsEnded } from "./services/sessionsEnded";
-import { TokenUser, verifyAccessToken } from "./util/verifyAccessToken";
-
-// The User on socket.data.user: who the socket's access token names, and the Session it was issued to.
-export interface SocketUser {
-    _id: ObjectId,
-    username: string,
-    sid: string,
-}
+import { verifyAccessToken } from "./util/verifyAccessToken";
 
 // Why a socket's handshake was refused; the client sees it as connect_error's data.code.
 export type SocketAuthErrorCode = 'invalid_token' | 'password_change_required';
@@ -22,24 +14,22 @@ const refusal = (code: SocketAuthErrorCode) => Object.assign(new Error(code), { 
 
 // The token a socket sends in its handshake, as `auth: { token }`, checked by the same rules as the HTTP API.
 // Throws if it is missing or not valid.
-const userFromHandshake = (socket: Socket) => {
+const userFromHandshake = (socket: CodexSocket) => {
     const token = socket.handshake.auth?.token;
     if (typeof token !== 'string') {
         throw new Error('handshake has no token');
     }
-    const user = verifyAccessToken(token);
+    const { user, exp } = verifyAccessToken(token);
     if (typeof user.sid !== 'string') {
         throw new Error('token has no sid');
     }
-    // verifyAccessToken has checked it, so exp is there and still to come
-    const exp = (<jwt.JwtPayload> jwt.decode(token)).exp;
-    if (typeof exp !== 'number') {
+    if (exp === undefined) {
         throw new Error('token has no exp');
     }
     return { ...user, sid: user.sid, exp };
 };
 
-const authenticate = async (socket: Socket, next: (err?: Error) => void) => {
+const authenticate = async (socket: CodexSocket, next: (err?: Error) => void) => {
     let user: ReturnType<typeof userFromHandshake>;
     try {
         user = userFromHandshake(socket);
@@ -66,7 +56,6 @@ const authenticate = async (socket: Socket, next: (err?: Error) => void) => {
     }
     const socketUser: SocketUser = { _id: user._id, username: user.username, sid: user.sid };
     socket.data.user = socketUser;
-    // when the token expires, in seconds since the epoch
     socket.data.exp = user.exp;
     return next();
 };
@@ -75,7 +64,7 @@ const authenticate = async (socket: Socket, next: (err?: Error) => void) => {
 export const userRoom = (userID: ObjectId | string) => `user:${userID.toString()}`;
 export const sessionRoom = (sid: string) => `session:${sid}`;
 
-export const setUpSockets = (io: Server) => {
+export const setUpSockets = (io: SocketIO) => {
     const socketsController = new SocketsController(io);
     io.use(authenticate);
 
@@ -102,7 +91,7 @@ export const setUpSockets = (io: Server) => {
     });
 
     io.on("connection", (socket) => {
-        const user = <SocketUser> socket.data.user;
+        const { user, exp } = dataOf(socket);
         socket.join(userRoom(user._id));
         socket.join(sessionRoom(user.sid));
         // the Session may have ended while the handshake was checked, before the socket was in its room to be disconnected
@@ -115,7 +104,7 @@ export const setUpSockets = (io: Server) => {
         const expiry = setTimeout(() => {
             socket.emit('token-expired');
             socket.disconnect(true);
-        }, <number> socket.data.exp * 1000 - Date.now());
+        }, exp * 1000 - Date.now());
         socket.on('disconnect', () => clearTimeout(expiry));
 
         socket.on('join-room', (data, ack) => {
