@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { Server, Socket } from "socket.io";
 import SocketsController from "./controllers/SocketsIO/SocketsController";
 import logger from "./logger";
+import { onSessionsEnded } from "./services/sessionsEnded";
 import { TokenUser, verifyAccessToken } from "./util/verifyAccessToken";
 
 // The User on socket.data.user: who the socket's access token names, and the Session it was issued to.
@@ -55,6 +56,12 @@ export const sessionRoom = (sid: string) => `session:${sid}`;
 export const setUpSockets = (io: Server) => {
     const socketsController = new SocketsController(io);
     io.use(authenticate);
+
+    // A Session's game connections end with it. The client does not reconnect after a server-side disconnect.
+    onSessionsEnded(sessionIds => {
+        logger.info({ sessionIDs: sessionIds }, `disconnecting the sockets of ended sessions`);
+        io.in(sessionIds.map(sessionRoom)).disconnectSockets(true);
+    });
 
     io.on("connection", (socket) => {
         const user = <SocketUser> socket.data.user;
