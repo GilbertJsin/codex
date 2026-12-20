@@ -146,6 +146,16 @@ describe('POST /api/auth/token, refresh_token grant, once the Session has ended'
         expect((await refresh(refreshToken)).body).toEqual({ error: 'invalid_grant' });
     });
 
+    it('fails after a Password Change on another device, which ends the other Sessions', async () => {
+        const { refreshToken } = await signInToTorchlit();
+        const other = await signInToTorchlit();
+        await request(buildApp()).post('/api/auth/change-password').set('Authorization', `Bearer ${other.accessToken}`)
+            .send({ currentPassword: PASSWORD, newPassword: 'correct-horse' }).expect(204);
+
+        expect((await refresh(refreshToken)).body).toEqual({ error: 'invalid_grant' });
+        expect((await refresh(other.refreshToken)).status).toBe(200);
+    });
+
     it('fails once the User no longer exists, and ends the Session', async () => {
         const { sid, refreshToken } = await signInToTorchlit();
         await (await usersCollection()).deleteMany({});

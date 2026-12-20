@@ -2,6 +2,7 @@ import express from 'express';
 import { torchlitClient } from '../util/torchlitClient';
 import AuthorizeController from '../controllers/Routes/OAuth/AuthorizeController';
 import TokenController from '../controllers/Routes/OAuth/TokenController';
+import RevokeController from '../controllers/Routes/OAuth/RevokeController';
 import { loginLimiter } from '../middleware/apiLimiter';
 
 // Torchlit Sign-in's OAuth endpoints (docs/adr/0003). Off, as if they didn't exist, when no Torchlit client is configured.
@@ -23,6 +24,10 @@ router.get('/api/auth/authorize', async (req, res) => {
 
 router.post('/api/auth/token', loginLimiter, async (req, res) => {
     await new TokenController(req, res).handleRequest();
+});
+
+router.post('/api/auth/revoke', async (req, res) => {
+    await new RevokeController(req, res).handleRequest();
 });
 
 export default router;
