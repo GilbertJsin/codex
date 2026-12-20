@@ -8,6 +8,7 @@ import { handshakeAuth, wireGameSocket } from '../src/client/src/socketAuth';
 import { getCollection } from '../src/db/Mongo';
 import { announceCampaignRemoval } from '../src/services/campaignRemovals';
 import { sessionRoom, setUpSockets } from '../src/sockets';
+import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
 import { insertSession, useTestDB } from './helpers';
 
@@ -189,6 +190,36 @@ describe('the game client', () => {
 
         expect(calls).toEqual({ refresh: 0, signedOut: 0, notInCampaign: 0 });
         expect(client.connected).toBe(false);
+    });
+
+    describe('when a connect is refused with password_change_required', () => {
+        it("connects and joins its Campaign's room once the forced Password Change is done", async () => {
+            const token = { current: signAccessToken({ _id: ownerID, username: 'owner', mustChangePassword: true }, sessionID) };
+            const { client, calls, game } = gameSocket(token, async () => true);
+            const refused = new Promise(resolve => client.once('connect_error', resolve));
+            client.connect();
+            await refused;
+
+            // as after ChangePassword: a clean token from the refresh, then the flag cleared
+            token.current = tokenExpiringIn(ownerID, 600);
+            game.passwordChanged();
+            await until(() => inCampaignRoom(client));
+
+            expect(calls).toEqual({ refresh: 0, signedOut: 0, notInCampaign: 0 });
+        });
+
+        it("does nothing on a Password Change when it was never refused for one", async () => {
+            const { client, game } = gameSocket({ current: tokenExpiringIn(ownerID, 600) }, async () => true);
+            client.connect();
+            await until(() => inCampaignRoom(client));
+            const reconnects = jest.fn();
+            client.on('connect', reconnects);
+
+            game.passwordChanged();
+            await settle();
+
+            expect(reconnects).not.toHaveBeenCalled();
+        });
     });
 
     describe('once the Campaign is left', () => {

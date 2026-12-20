@@ -58,6 +58,8 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
     // set by a refresh, cleared by the connect it leads to: a token refused straight after a refresh means signing out
     let refreshed = false;
     let closed = false;
+    // refused until the User has done the forced Password Change; passwordChanged connects again
+    let awaitingPasswordChange = false;
 
     const close = () => {
         closed = true;
@@ -85,6 +87,7 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
     };
 
     socket.on('connect', () => {
+        awaitingPasswordChange = false;
         tokenExpired = false;
         refreshed = false;
         socket.emit('join-room', { roomID: deps.roomID }, createJoinRoomAckHandler({ onNotInCampaign: notInCampaign }));
@@ -107,6 +110,9 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
     const onRefused = createSocketConnectErrorHandler(deps);
     socket.on('connect_error', (error: Error & { data?: any }) => {
         onRefused(error);
+        if (error?.data?.code === 'password_change_required') {
+            awaitingPasswordChange = true;
+        }
         if (error?.data?.code !== 'invalid_token') {
             return;
         }
@@ -125,5 +131,12 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
             if (!closed) socket.connect();
         },
         close,
+        // the forced Password Change is done and the access token is a clean one: connect again if it was refused for it
+        passwordChanged: () => {
+            if (awaitingPasswordChange && !closed) {
+                awaitingPasswordChange = false;
+                socket.connect();
+            }
+        },
     };
 };

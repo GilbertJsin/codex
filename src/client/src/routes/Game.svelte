@@ -42,6 +42,9 @@
 		}
 	}
 
+    // the dialog clears the flag once the Password Change is done and the access token is a clean one
+    $: if (!$mustChangePassword) gameSocket.passwordChanged();
+
     // leaving the game screen ends its socket, so it doesn't refresh or join the Campaign's room again behind another screen
     onDestroy(() => gameSocket.close());
 
