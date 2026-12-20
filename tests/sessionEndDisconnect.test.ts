@@ -133,4 +133,20 @@ describe('ending a Session disconnects its sockets', () => {
 
         expect(await disconnected).toEqual(['io server disconnect', 'io server disconnect']);
     });
+
+    it('the client does not try to reconnect after its Session ends', async () => {
+        const laptop = await signIn();
+        const tab = await connect(laptop.accessToken);
+        const reconnectAttempts = jest.fn();
+        tab.io.on('reconnect_attempt', reconnectAttempts);
+
+        const disconnected = disconnection(tab);
+        await request(app).post('/api/auth/signout').set('Cookie', laptop.cookie);
+        await disconnected;
+
+        // past socket.io-client's longest first reconnection delay (1s, randomised by up to 50%)
+        await new Promise(resolve => setTimeout(resolve, 1600));
+        expect(reconnectAttempts).not.toHaveBeenCalled();
+        expect(tab.connected).toBe(false);
+    });
 });
