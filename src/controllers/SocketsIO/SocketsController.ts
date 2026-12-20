@@ -110,19 +110,29 @@ export default class SocketsController {
     // Puts the socket in the Campaign's room if its User is the Campaign Owner or a Player; events are addressed to people in that room.
     public async joinRoom(socket: Socket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
         const userID = (<SocketUser> socket.data.user)._id.toString();
-        const members = await this.getMembers(data?.roomID);
-        const isOwner = userID === members?.ownerID;
+        const refuse = () => {
+            logger.info({ userID, roomID: data?.roomID }, `user '${userID}' refused socket room: not in the campaign`);
+            ack({ ok: false, code: 'not_in_campaign' });
+        };
+        const isIn = (members: Awaited<ReturnType<SocketsController['getMembers']>>) =>
+            !!members && (members.ownerID === userID || members.playerIDs.includes(userID));
 
         // checked only here: later events trust the socket's membership of the room
-        if (!members || (!isOwner && !members.playerIDs.includes(userID))) {
-            logger.info({ userID, roomID: data?.roomID }, `user '${userID}' refused socket room: not in the campaign`);
-            return ack({ ok: false, code: 'not_in_campaign' });
+        const members = await this.getMembers(data?.roomID);
+        if (!members || !isIn(members)) {
+            return refuse();
         }
         const roomID = members.campaignID;
+        socket.join(roomID);
+
+        // A kick or a deletion announced while the Campaign was read took out of the room whoever was in it then,
+        // which was not yet this socket; read it again now the socket is in, so that one can't slip through.
+        if (!isIn(await this.getMembers(roomID))) {
+            socket.leave(roomID);
+            return refuse();
+        }
 
         logger.info({ userID, roomID }, `user '${userID}' joined socket room '${roomID}' successfully`);
-
-        socket.join(roomID);
         ack({ ok: true });
     }
 
