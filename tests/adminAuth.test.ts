@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { ObjectId } from 'mongodb';
 import * as Mongo from '../src/db/Mongo';
 import logger from '../src/logger';
+import { signingKeys } from '../src/util/signingKeys';
 import { buildApp, insertUser, makeToken, useTestDB } from './helpers';
 
 useTestDB();
@@ -22,7 +23,8 @@ describe('GET /api/admin/users', () => {
 
     it('rejects an expired token with 401, so the client knows to refresh', async () => {
         const id = await insertUser('EvasiveJsin', { isAdmin: true });
-        const expired = jwt.sign({ user: { _id: id, username: 'EvasiveJsin' }, exp: Math.floor(Date.now() / 1000) - 60 }, <string>process.env.JWT_SECRET);
+        const { privateKey, kid } = signingKeys().current;
+        const expired = jwt.sign({ user: { _id: id, username: 'EvasiveJsin' }, exp: Math.floor(Date.now() / 1000) - 60 }, privateKey, { algorithm: 'RS256', keyid: kid });
         const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${expired}`);
         expect(res.status).toBe(401);
     });
