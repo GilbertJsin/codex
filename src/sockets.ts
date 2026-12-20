@@ -61,8 +61,8 @@ export const setUpSockets = (io: Server) => {
         socket.join(userRoom(user._id));
         socket.join(sessionRoom(user.sid));
 
-        socket.on('join-room', data => {
-            socketsController.joinRoom(socket, data);
+        socket.on('join-room', (data, ack) => {
+            socketsController.joinRoom(socket, data, ack);
         });
 
         socket.on('ack-join', data => {

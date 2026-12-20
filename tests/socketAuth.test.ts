@@ -7,7 +7,10 @@ import { io as connectClient, ManagerOptions, Socket as ClientSocket, SocketOpti
 import { sessionRoom, setUpSockets, userRoom } from '../src/sockets';
 import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
-import { makeToken } from './helpers';
+import { getCollection } from '../src/db/Mongo';
+import { makeToken, useTestDB } from './helpers';
+
+useTestDB();
 
 let httpServer: HttpServer;
 let io: Server;
@@ -106,5 +109,39 @@ describe('socket rooms', () => {
         expect(await idsIn(userRoom(userID))).toEqual([laptop.id, phone.id].sort());
         expect(await idsIn(sessionRoom(sessionID.toString()))).toEqual([laptop.id]);
         expect(await idsIn(sessionRoom(otherSessionID.toString()))).toEqual([phone.id]);
+    });
+});
+
+describe('joining a Campaign room', () => {
+    const ownerID = new ObjectId();
+    const playerID = new ObjectId();
+    let campaignID: string;
+
+    beforeEach(async () => {
+        const campaigns = (await getCollection('campaigns'))!;
+        await campaigns.deleteMany({});
+        const { insertedId } = await campaigns.insertOne({
+            name: 'Barrowmaze', system: 'cairn', owner: ownerID,
+            players: [{ playerID }], npcs: [], monsters: [],
+        });
+        campaignID = insertedId.toString();
+    });
+
+    const connected = async (_id: ObjectId) => {
+        const client = connect({ auth: { token: makeToken(_id, `user-${_id}`) } });
+        expect(await outcome(client)).toEqual({ connected: true });
+        return client;
+    };
+
+    const join = (client: ClientSocket, data: object) =>
+        client.timeout(5000).emitWithAck('join-room', data);
+
+    const roomsOf = async (client: ClientSocket) => [...(await serverSocketFor(client)).rooms];
+
+    it("lets the Campaign Owner join their Campaign's room", async () => {
+        const owner = await connected(ownerID);
+
+        expect(await join(owner, { roomID: campaignID })).toEqual({ ok: true });
+        expect(await roomsOf(owner)).toContain(campaignID);
     });
 });

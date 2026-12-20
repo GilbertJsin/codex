@@ -5,7 +5,8 @@ import { Collection, Document, ObjectId, WithId } from "mongodb";
 import Campaign from "../../interfaces/Campaign";
 import { DateTime } from "luxon";
 import MessageData from "../../interfaces/MessageData";
-import JoinRoomEmit from "../../interfaces/emits/JoinRoomEmit";
+import JoinRoomEmit, { JoinRoomAck } from "../../interfaces/emits/JoinRoomEmit";
+import type { SocketUser } from "../../sockets";
 import ChangeCharacterEmit from "../../interfaces/emits/ChangeCharacterEmit";
 import AddCharacterEmit from "../../interfaces/emits/AddCharacterEmit";
 import DeleteCharacterEmit from "../../interfaces/emits/DeleteCharacterEmit";
@@ -54,13 +55,16 @@ export default class SocketsController {
      * Also the users (again, if they are active) can get owner's socket id
      * Pretty much puts keeping track of sockets onto individual clients, so the server can chill
      */
-    public async joinRoom(socket: Socket, data: JoinRoomEmit) {
+    public async joinRoom(socket: Socket, data: JoinRoomEmit, ack: (answer: JoinRoomAck) => void) {
+        const userID = (<SocketUser> socket.data.user)._id.toString();
         const ownerID = await this.getOwnerID(data.roomID);
+        const isOwner = userID === ownerID;
 
-        logger.info({ userID: data.userID, roomID: data.roomID }, `user '${data.userID}' joined socket room '${data.roomID} succesfully'`);
+        logger.info({ userID, roomID: data.roomID }, `user '${userID}' joined socket room '${data.roomID}' successfully`);
 
-        this.io.to(data.roomID).emit('user-joined-room', { userID: data.userID, socketID: socket.id, isOwner: data.userID === ownerID});
+        this.io.to(data.roomID).emit('user-joined-room', { userID, socketID: socket.id, isOwner });
         socket.join(data.roomID);
+        ack({ ok: true });
     }
 
     public async ackUserJoin(_: Socket, data: ACKUserJoinEmit) {
