@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "crypto";
 import { ObjectId } from "mongodb";
 import { getDb } from "../db/Mongo";
 import SessionDB from "../interfaces/SessionDB";
+import { announceSessionsEnded } from "./sessionsEnded";
 
 export const SESSION_TTL_DAYS = 90;
 export const ROTATION_GRACE_SECONDS = 30;
@@ -80,13 +81,26 @@ export const revokeSession = async (token: string): Promise<void> => {
     const sessions = await sessionsCollection();
     const hash = hashToken(token);
     const graceCutoff = new Date(Date.now() - ROTATION_GRACE_SECONDS * 1000);
-    await sessions.deleteOne({ $or: [
+    const revoked = await sessions.findOneAndDelete({ $or: [
         { tokenHash: hash },
         { previousTokenHash: hash, rotatedAt: { $gte: graceCutoff } },
     ] });
+    if (revoked.value) announceSessionsEnded([revoked.value._id.toString()]);
 };
 
 export const revokeAllForUser = async (userId: ObjectId, exceptSessionId?: ObjectId): Promise<void> => {
     const sessions = await sessionsCollection();
-    await sessions.deleteMany(exceptSessionId ? { userId, _id: { $ne: exceptSessionId } } : { userId });
+    const filter = exceptSessionId ? { userId, _id: { $ne: exceptSessionId } } : { userId };
+    // Delete exactly the Sessions found, so the ones announced as ended are the ones that ended.
+    const ids = (await sessions.find(filter, { projection: { _id: 1 } }).toArray()).map(session => session._id);
+    if (ids.length === 0) return;
+    await sessions.deleteMany({ _id: { $in: ids } });
+    announceSessionsEnded(ids.map(id => id.toString()));
+};
+
+// Whether the Session an access token names (its sid) still exists: not signed out, revoked or expired.
+export const sessionExists = async (sessionId: string): Promise<boolean> => {
+    if (!ObjectId.isValid(sessionId)) return false;
+    const sessions = await sessionsCollection();
+    return (await sessions.countDocuments({ _id: new ObjectId(sessionId), expiresAt: { $gt: new Date() } }, { limit: 1 })) > 0;
 };

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { messageMode, modifyCharacter, ownerSocketID, socket, user } from '../../../../stores';
+    import { messageMode, modifyCharacter, socket, user } from '../../../../stores';
     import Icon from '@iconify/svelte';
     import { slide, fade } from 'svelte/transition';
     import { params } from "svelte-spa-router";
@@ -37,7 +37,6 @@
                 skillName: ''
             },
             gameID: $params.id,
-            ownerSocketID: $ownerSocketID,
             messageMode: $messageMode
         });
     }

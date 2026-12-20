@@ -1,11 +1,13 @@
 <script lang="ts">
     import axios from "axios";
     import io from 'socket.io-client';
-    import { user, socket, ownerSocketID, userIDPairs, formatModifier, sendSkillCheck, messageMode } from '../stores';
+    import { onDestroy } from 'svelte';
+    import { get } from 'svelte/store';
+    import { user, socket, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword, refreshAccessToken } from '../stores';
+    import { handshakeAuth, wireCampaignSocket } from '../socketAuth';
     import { push, replace } from "svelte-spa-router";
     import Chat from "../components/Game/Chat/Chat.svelte";
     import GameInfo from "../components/Game/GameInfo.svelte";
-    import type UserIDPair from "../interfaces/UserIDPair";
     import { nanoid } from "nanoid/non-secure";
     import LoadingCircle from "../components/LoadingCircle.svelte";
     import GameRouterOwner from "../components/Game/GameRouterOwner.svelte";
@@ -13,8 +15,18 @@
 
     export let params: { id?: string } = {};
 
-    // initialises socket
-    socket.set(io());
+    // initialises socket; the server refuses it without a valid access token in the handshake, so it
+    // only connects once loadGame's request has made sure there is one (after a reload there isn't yet)
+    socket.set(io({ auth: handshakeAuth(() => get(accessToken)), autoConnect: false }));
+    // every connect joins the Campaign's room; when the access token expires or is refused, it refreshes once and
+    // reconnects, or signs out. Refused at join, kicked or the Campaign deleted: the socket ends and the User goes to the dashboard
+    const campaignSocket = wireCampaignSocket($socket, {
+        roomID: params.id,
+        refresh: () => get(refreshAccessToken)(),
+        onSignedOut: () => replace('/auth'),
+        onPasswordChangeRequired: () => mustChangePassword.set(true),
+        onNotInCampaign: () => replace('/'),
+    });
 
     // returns current campaign object or redirects to dashboard
     const loadGame = async () => {
@@ -22,7 +34,7 @@
 			const response = await axios.get(`/api/game/${params.id}`);
                         
 			user.set(response.data.userInfo);
-            $socket.emit('join-room', { roomID: params.id, userID: $user._id });
+            campaignSocket.connect();
 			return $user.gameData;
 		}
 		catch (err){
@@ -30,41 +42,11 @@
 		}
 	}
 
-    $socket.on('user-joined-room', (joinedUser: UserIDPair) => {
+    // the dialog clears the flag once the Password Change is done and the access token is a clean one
+    $: if (!$mustChangePassword) campaignSocket.passwordChanged();
 
-        // if you are the owner, and user joins
-        if ($user && $user.gameData && $user._id === $user.gameData.owner) {
-            // save user's id pair inside the userIDPairs store (Record<userID, socketID>)
-            userIDPairs.update( userIDPairs => {
-                userIDPairs[joinedUser.userID] = joinedUser.socketID;
-                return userIDPairs;
-            });
-
-            // then send them your/owner's socket id
-            $socket.emit('ack-join', { ownerSocketID: $socket.id, joinedUserSocketID: joinedUser.socketID });
-        }
-
-        // if you are the user, and owner joins
-        if (joinedUser.isOwner) {
-            // save owner's socket into the ownerSocketID store
-            ownerSocketID.set(joinedUser.socketID);
-            // then send them your id pair in response
-            $socket.emit('ack-owner-join', { ownerSocketID: $ownerSocketID, userID: $user._id, socketID: $socket.id });
-        }
-    });
-
-    // if user joins after the owner, owner sends their socketID to the user through 'ack-join'
-    $socket.on('ack-join', (ownerAckSocketID: string) => {
-        ownerSocketID.set(ownerAckSocketID);
-    });
-
-    // if owner joins after the user, user sends their ID pair to the owner through 'ack-owner-join' and it ends up here
-    $socket.on('ack-owner-join', (userAckIDPair: UserIDPair) => {
-        userIDPairs.update( userIDPairs => {
-                userIDPairs[userAckIDPair.userID] = userAckIDPair.socketID;
-                return userIDPairs;
-        });
-    });
+    // leaving the Campaign screen ends its socket, so it doesn't refresh or join the Campaign's room again behind another screen
+    onDestroy(() => campaignSocket.close());
 
     /**
      * Formats modifier to show plus signs if the modifier is positive
@@ -106,7 +88,6 @@
                 target
             },
             gameID: params.id,
-            ownerSocketID: $ownerSocketID,
             messageMode: $messageMode
         });
     });

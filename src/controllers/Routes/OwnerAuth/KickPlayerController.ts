@@ -2,6 +2,7 @@ import { Response } from "express";
 import { Collection, Document, ObjectId } from "mongodb";
 import { getCollection } from "../../../db/Mongo";
 import logger from "../../../logger";
+import { announceCampaignRemoval } from "../../../services/campaignRemovals";
 import RouteController from "../RouteController";
 
 export default class KickPlayerController extends RouteController {
@@ -20,6 +21,9 @@ export default class KickPlayerController extends RouteController {
             
             // remove player from campaign's document
             await campaignsCollection.updateOne({_id: new ObjectId(campaignID)}, {$pull: {players: {playerID: new ObjectId(playerID) }}});
+
+            // and from the Campaign's room, now that they can't join it again
+            announceCampaignRemoval({ kind: 'player-kicked', campaignID: String(campaignID), playerID: String(playerID) });
 
             logger.info({ playerID, campaignID }, `player '${playerID}' was successfully kicked from campaign`);    
             return this.res.status(200).send();

@@ -16,6 +16,10 @@ _Avoid_: Owner, superuser
 The **User** who created a **Campaign** and controls it.
 _Avoid_: Owner (on its own), GM
 
+**Player**:
+A **User** who has joined a **Campaign** through its invite. A **Campaign Owner** is never a **Player** in their own **Campaign**.
+_Avoid_: Member, participant
+
 **Sign-up**:
 A person creating their own **User**.
 _Avoid_: Registration, account creation
@@ -23,6 +27,12 @@ _Avoid_: Registration, account creation
 **Account Creation**:
 An **Admin** creating a **User** for someone else, with a **Temporary Password**.
 _Avoid_: Sign-up, invite
+
+## Campaigns
+
+**Campaign**:
+An ongoing tabletop game, run by one **Campaign Owner** and joined by **Players**.
+_Avoid_: Game, room
 
 ## Access
 

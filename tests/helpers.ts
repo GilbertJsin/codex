@@ -50,6 +50,20 @@ export const insertUser = async (username: string, extra: Document = {}) => {
 export const makeToken = (_id: ObjectId, username: string, sessionId: ObjectId = new ObjectId()) =>
     signAccessToken({ _id, username }, sessionId);
 
+// Stores a Session for the User with this id, as signing in would. The socket handshake refuses a token whose Session is gone.
+export const insertSession = async (userId: ObjectId, sessionId: ObjectId = new ObjectId()) => {
+    const now = new Date();
+    await (await getCollection('sessions'))!.insertOne({
+        _id: sessionId, userId, tokenHash: `hash-${sessionId}`, previousTokenHash: null, rotatedAt: null,
+        createdAt: now, lastUsedAt: now, expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000), userAgent: 'jest',
+    });
+    return sessionId;
+};
+
+// An access token for a socket: like makeToken, but for a Session that exists.
+export const makeSocketToken = async (_id: ObjectId, username: string, sessionId?: ObjectId) =>
+    makeToken(_id, username, await insertSession(_id, sessionId));
+
 // Verifies an access token the way Torchlit would: RS256 against Codex's current public key, from Codex's issuer.
 export const verifyAccessToken = (token: string) =>
     <jwt.JwtPayload> jwt.verify(token, signingKeys().current.publicKey, { algorithms: ['RS256'], issuer: 'https://codex.test', audience: 'codex' });

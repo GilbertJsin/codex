@@ -7,6 +7,8 @@ import type CharacterAny from './interfaces/CharacterAny';
 
 export const accessToken = writable("");
 export const mustChangePassword = writable(false);
+// App.svelte's refresh flow (memoized, as the HTTP API uses it); true if it got a new access token
+export const refreshAccessToken: Writable<() => Promise<boolean>> = writable(async () => false);
 export const user: Writable<User> = writable();
 export const campaignNewActive: Writable<boolean> = writable(false);
 export const campaignDetailActive: Writable<boolean> = writable(false);
@@ -15,8 +17,6 @@ export const selectedCharacter: Writable<CharacterAny> = writable(undefined);
 export const selectedCharacterTab: Writable<number> = writable(0);
 export const selectedGameTab: Writable<string> = writable('default');
 export const socket: Writable<Socket<DefaultEventsMap, DefaultEventsMap>> = writable();
-export const ownerSocketID: Writable<string> = writable("");
-export const userIDPairs: Writable<Record<string, string>> = writable({});
 export const messageMode: Writable<number> = writable(0);
 export const modifyCharacter: Writable<(debug?: string) => Promise<void>> = writable();
 export const sendSkillCheck: Writable<(modifier: number, skillName: string, charName?: string, entityID?: string, diceType?: string, customID?: string, customFormula?: string, flag?: string, diceAccent?: 'roll-over' | 'roll-under', target?: number) => Promise<void>> = writable();

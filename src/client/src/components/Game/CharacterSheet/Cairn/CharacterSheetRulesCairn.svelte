@@ -1,6 +1,6 @@
 <script lang="ts">
     import { params } from "svelte-spa-router";
-    import { messageMode, ownerSocketID, selectedCharacter, socket, user } from "../../../../stores";
+    import { messageMode, selectedCharacter, socket, user } from "../../../../stores";
     import MarkdownBoxText from "../../MarkdownBoxText.svelte";
     import CharSheetMenu from "../Components/CharSheetMenu.svelte";
 
@@ -21,7 +21,6 @@
                 skillName: ''
             },
             gameID: $params.id,
-            ownerSocketID: $ownerSocketID,
             messageMode: $messageMode
         });
     }
