@@ -41,3 +41,9 @@ _Avoid_: Password change
 **Temporary Password**:
 A password set by an **Admin** in a **Password Reset** or an **Account Creation**, which its **User** must replace through a **Password Change** before doing anything else.
 _Avoid_: One-time password, reset code
+
+## Neighbouring apps
+
+**Torchlit**:
+The map and fog-of-war app used alongside Codex at the table. It trusts Codex to say who a **User** is, but can never sign anyone in by itself.
+_Avoid_: Map app, VTT
