@@ -1,5 +1,5 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, KeyObject } from 'crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import path from 'path';
 import logger from '../logger';
 
@@ -90,11 +90,47 @@ export const loadSigningKeys = (dir: string): SigningKeys => {
     };
 };
 
+// A token lives 600 s; a key that stopped signing more recently may still have tokens in flight.
+const RECENT_ROTATION_MS = 10 * 60 * 1000;
+
+export interface Rotation {
+    current: string,
+    previous?: string,
+    // Set when the dropped key stopped signing under 10 minutes ago, so tokens it signed may still be in use.
+    warning?: string,
+}
+
+// Drops previous.pem, renames current.pem to previous.pem and generates a new current.pem.
+// Codex reads KEYS_DIR only on start, so the rotation applies at the next restart.
+export const rotateKeys = (dir: string): Rotation => {
+    ensureWritableDir(dir);
+    const current = keyFile(dir, 'current');
+    const previous = keyFile(dir, 'previous');
+
+    let warning: string | undefined;
+    if (existsSync(previous) && existsSync(current)) {
+        // current.pem was created by the last rotation, which is when previous.pem stopped signing.
+        const sinceLastRotation = Date.now() - statSync(current).mtimeMs;
+        if (sinceLastRotation < RECENT_ROTATION_MS) {
+            warning = `the dropped key stopped signing ${Math.floor(sinceLastRotation / 1000)} s ago, under 10 minutes: access tokens it signed stop verifying once Codex restarts`;
+        }
+    }
+
+    rmSync(previous, { force: true });
+    if (existsSync(current)) renameSync(current, previous);
+    generateCurrentKey(dir);
+
+    const keys = loadSigningKeys(dir);
+    return { current: keys.current.kid, previous: keys.previous?.kid, warning };
+};
+
 let loaded: SigningKeys | undefined;
+
+export const configuredKeysDir = (): string => process.env.KEYS_DIR || DEFAULT_KEYS_DIR;
 
 // Loads the keys from KEYS_DIR (default ./keys) and keeps them for signAccessToken and verifyToken.
 // Called on start so a bad KEYS_DIR stops Codex before it serves anything.
-export const initSigningKeys = (dir: string = process.env.KEYS_DIR || DEFAULT_KEYS_DIR): SigningKeys => {
+export const initSigningKeys = (dir: string = configuredKeysDir()): SigningKeys => {
     loaded = loadSigningKeys(dir);
     return loaded;
 };
