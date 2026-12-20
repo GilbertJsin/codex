@@ -1,9 +1,7 @@
-import bcrypt from 'bcrypt';
 import { Response } from "express";
-import { Collection, Document, ObjectId } from "mongodb";
-import { getCollection } from "../../../db/Mongo";
+import { ObjectId } from "mongodb";
 import logger from "../../../logger";
-import { revokeAllForUser } from "../../../services/sessions";
+import { resetPassword } from "../../../services/passwordReset";
 import { validateNewPassword } from "../../../util/passwordPolicy";
 import RouteController from "../RouteController";
 
@@ -25,19 +23,10 @@ export default class ResetUserPasswordController extends RouteController {
             const policyError = validateNewPassword(temporaryPassword);
             if (policyError) return this.res.status(400).send(policyError);
 
-            const usersCollection = <Collection<Document>> await getCollection('users');
-            const password = await bcrypt.hash(temporaryPassword, 10);
-            const { matchedCount } = await usersCollection.updateOne(
-                { _id: targetID },
-                { $set: { password, mustChangePassword: true } }
-            );
-
-            if (matchedCount === 0) {
+            if (!await resetPassword(targetID, temporaryPassword)) {
                 logger.info({ userID, targetID, status: 404 }, `admin '${userID}' tried to reset the password of unknown user '${targetID}'`);
                 return this.res.status(404).send('User not found');
             }
-
-            await revokeAllForUser(targetID);
 
             logger.info({ userID, targetID, status: 204 }, `admin '${userID}' reset the password of user '${targetID}'`);
             return this.res.status(204).end();
