@@ -1,4 +1,5 @@
+// Sent to the Campaign Owner.
 export default interface AddCharacterEmit {
-    ownerSocketID: string;
+    roomID: string; // the Campaign; dropped unless the sender has joined its room
     character: string;
 }

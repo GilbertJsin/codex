@@ -184,3 +184,142 @@ describe('chat-message', () => {
         expect(ownerGot).toEqual([]);
     });
 });
+
+describe('change-character', () => {
+    const character = { _id: new ObjectId().toString(), name: 'Bramble', playerID: playerID.toString() };
+
+    it("reaches every socket of the Player it addresses in the room, and nobody else", async () => {
+        const owner = await joined(ownerID);
+        const playerLaptop = await joined(playerID);
+        const playerPhone = await joined(playerID);
+        const playerElsewhere = await joined(playerID, otherCampaignID);
+        const otherPlayer = await joined(otherPlayerID);
+        const othersGot = [owner, playerElsewhere, otherPlayer].map(client => received(client, 'change-character'));
+        const arrivals = [playerLaptop, playerPhone].map(client => next(client, 'change-character'));
+
+        owner.emit('change-character', { roomID: campaignID, to: { playerID: playerID.toString() }, character });
+
+        for (const arrival of arrivals) {
+            expect(await arrival).toEqual(character);
+        }
+        await settle();
+        expect(othersGot).toEqual([[], [], []]);
+    });
+
+    it("reaches the Campaign Owner's sockets in the room when addressed to the Owner, but not the sending socket", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const otherPlayer = await joined(otherPlayerID);
+        const othersGot = [player, otherPlayer].map(client => received(client, 'change-character'));
+        const ownerGets = next(owner, 'change-character');
+
+        player.emit('change-character', { roomID: campaignID, to: 'owner', character });
+
+        expect(await ownerGets).toEqual(character);
+        await settle();
+        expect(othersGot).toEqual([[], []]);
+    });
+
+    it.each<[string, (owner: ClientSocket) => object]>([
+        ["names a Campaign whose room the sender has not joined", () => ({ roomID: otherCampaignID, to: 'owner', character })],
+        ["names no Campaign", () => ({ to: 'owner', character })],
+        ["addresses nobody it knows", () => ({ roomID: campaignID, to: { playerID: { $ne: null } }, character })],
+        ["addresses a socket id instead of a person", owner => ({ roomID: campaignID, receiverSocketID: owner.id, character })],
+    ])('is dropped when it %s', async (_, data) => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGot = received(owner, 'change-character');
+
+        player.emit('change-character', data(owner));
+        await settle();
+
+        expect(ownerGot).toEqual([]);
+    });
+});
+
+describe('add-character', () => {
+    const character = { _id: new ObjectId().toString(), name: 'Bramble', playerID: playerID.toString() };
+
+    it("reaches the Campaign Owner's sockets in the room", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const otherPlayer = await joined(otherPlayerID);
+        const othersGot = [player, otherPlayer].map(client => received(client, 'add-character'));
+        const ownerGets = next(owner, 'add-character');
+
+        player.emit('add-character', { roomID: campaignID, character });
+
+        expect(await ownerGets).toEqual(character);
+        await settle();
+        expect(othersGot).toEqual([[], []]);
+    });
+
+    it("is dropped when it names a Campaign whose room the sender has not joined", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID, otherCampaignID);
+        const ownerGot = received(owner, 'add-character');
+
+        player.emit('add-character', { roomID: campaignID, character, ownerSocketID: owner.id });
+        await settle();
+
+        expect(ownerGot).toEqual([]);
+    });
+});
+
+describe('delete-character', () => {
+    const characterID = new ObjectId().toString();
+
+    it("reaches the Campaign Owner, the Player it names and the sender, in the room", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const otherPlayer = await joined(otherPlayerID);
+        const otherPlayerGot = received(otherPlayer, 'delete-character');
+        const arrivals = [owner, player].map(client => new Promise(resolve => client.once('delete-character', (...args) => resolve(args))));
+
+        owner.emit('delete-character', { roomID: campaignID, playerID: playerID.toString(), characterID, isNPC: false });
+
+        for (const arrival of arrivals) {
+            expect(await arrival).toEqual([characterID, false]);
+        }
+        await settle();
+        expect(otherPlayerGot).toEqual([]);
+    });
+
+    it("reaches the Campaign Owner for an NPC, which names no Player", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const playerGot = received(player, 'delete-character');
+        const ownerGets = new Promise(resolve => owner.once('delete-character', (...args) => resolve(args)));
+
+        owner.emit('delete-character', { roomID: campaignID, characterID, isNPC: true });
+
+        expect(await ownerGets).toEqual([characterID, true]);
+        await settle();
+        expect(playerGot).toEqual([]);
+    });
+
+    it("is dropped when it names a Campaign whose room the sender has not joined", async () => {
+        const owner = await joined(ownerID);
+        const stranger = await connected(otherPlayerID);
+        const ownerGot = received(owner, 'delete-character');
+
+        stranger.emit('delete-character', { roomID: campaignID, characterID, isNPC: false, ownerSocketID: owner.id });
+        await settle();
+
+        expect(ownerGot).toEqual([]);
+    });
+});
+
+describe('socket ids', () => {
+    it("are never used to address anyone: ack-join and ack-owner-join are not relayed, and joins are not announced", async () => {
+        const player = await joined(playerID);
+        const playerGot = ['ack-join', 'ack-owner-join', 'user-joined-room'].map(event => received(player, event));
+        const owner = await joined(ownerID);
+
+        owner.emit('ack-join', { ownerSocketID: owner.id, joinedUserSocketID: player.id });
+        owner.emit('ack-owner-join', { ownerSocketID: player.id, userID: ownerID.toString(), socketID: owner.id });
+        await settle();
+
+        expect(playerGot).toEqual([[], [], []]);
+    });
+});

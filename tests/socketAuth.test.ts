@@ -173,45 +173,6 @@ describe('joining a Campaign room', () => {
         expect(owner.connected).toBe(true);
     });
 
-    it("announces the joining User from their token, not the payload, with isOwner worked out on the server", async () => {
-        const owner = await connected(ownerID);
-        await join(owner, { roomID: campaignID });
-        const player = await connected(playerID);
-        const announced = new Promise(resolve => owner.once('user-joined-room', resolve));
-
-        await join(player, { roomID: campaignID, userID: ownerID.toString(), isOwner: true });
-
-        expect(await announced).toEqual({ userID: playerID.toString(), socketID: player.id, isOwner: false });
-    });
-
-    it("announces the Owner's join as isOwner to the Players already in the room", async () => {
-        const player = await connected(playerID);
-        await join(player, { roomID: campaignID });
-        const owner = await connected(ownerID);
-        const announced = new Promise(resolve => player.once('user-joined-room', resolve));
-
-        await join(owner, { roomID: campaignID });
-
-        expect(await announced).toEqual({ userID: ownerID.toString(), socketID: owner.id, isOwner: true });
-    });
-
-    it('does not announce a refused join to the room', async () => {
-        const owner = await connected(ownerID);
-        await join(owner, { roomID: campaignID });
-        const announced: { userID: string }[] = [];
-        owner.on('user-joined-room', joined => announced.push(joined));
-
-        const stranger = await connected(new ObjectId());
-        await join(stranger, { roomID: campaignID, userID: playerID.toString() });
-        // the Player's join is announced after the stranger's would have been
-        const player = await connected(playerID);
-        const playerAnnounced = new Promise(resolve => owner.once('user-joined-room', resolve));
-        await join(player, { roomID: campaignID });
-        await playerAnnounced;
-
-        expect(announced.map(joined => joined.userID)).toEqual([playerID.toString()]);
-    });
-
     it('stays connected when join-room is sent without an acknowledgement callback', async () => {
         const stranger = await connected(new ObjectId());
 

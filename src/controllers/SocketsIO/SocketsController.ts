@@ -7,11 +7,9 @@ import { DateTime } from "luxon";
 import MessageData from "../../interfaces/MessageData";
 import JoinRoomEmit, { JoinRoomAck } from "../../interfaces/emits/JoinRoomEmit";
 import { SocketUser, userRoom } from "../../sockets";
-import ChangeCharacterEmit from "../../interfaces/emits/ChangeCharacterEmit";
+import ChangeCharacterEmit, { Addressee } from "../../interfaces/emits/ChangeCharacterEmit";
 import AddCharacterEmit from "../../interfaces/emits/AddCharacterEmit";
 import DeleteCharacterEmit from "../../interfaces/emits/DeleteCharacterEmit";
-import ACKUserJoinEmit from "../../interfaces/emits/ACKUserJoinEmit";
-import ACKOwnerJoinEmit from "../../interfaces/emits/ACKOwnerJoinEmit";
 import DiceHandler from "../../services/DiceHandler";
 import LangModule from "../../services/LangModule";
 import MESSAGE_MODES from "../../enum/MESSAGE_MODES";
@@ -62,24 +60,54 @@ export default class SocketsController {
         return null;
     }
 
-    public async changeCharacter(_: Socket, data: ChangeCharacterEmit) {
-        this.io.to(data.receiverSocketID).emit('change-character', data.character);
+    // The User id of whoever the addressee is in this Campaign; null if there is no such Campaign or addressee.
+    private async userIDOf(roomID: string, to: Addressee | undefined) {
+        if (to === 'owner') {
+            return (await this.getMembers(roomID))?.ownerID ?? null;
+        }
+        return typeof to?.playerID === 'string' ? to.playerID : null;
     }
 
-    public async addCharacter(_: Socket, data: AddCharacterEmit) {
-        this.io.to(data.ownerSocketID).emit('add-character', data.character);
+    // Sends to these sockets, unless there are none: socket.io would send an emit addressed to no room to everyone.
+    private emitTo(socketIDs: string[], event: string, ...args: unknown[]) {
+        if (socketIDs.length > 0) {
+            this.io.to(socketIDs).emit(event, ...args);
+        }
     }
 
-    public async deleteCharacter(socket: Socket, data: DeleteCharacterEmit) {
-        const recipientSocketIDs = [...new Set([data.ownerSocketID, data.userSocketID, socket.id])].filter((socketID): socketID is string => !!socketID);
-        this.io.to(recipientSocketIDs).emit('delete-character', data.characterID, data.isNPC);
+    public async changeCharacter(socket: Socket, data: Partial<ChangeCharacterEmit> | undefined) {
+        const roomID = this.joinedRoom(socket, data?.roomID, 'change-character');
+        const userID = roomID && await this.userIDOf(roomID, data?.to);
+        if (!roomID || !userID) {
+            return;
+        }
+        const receivers = await this.socketsInRoom(roomID, [userID]);
+        this.emitTo(receivers.filter(id => id !== socket.id), 'change-character', data?.character);
     }
 
-    /**
-     * Starts the 'user-joined-room' process, so the owner (if they have active socket) can get user's paired ids
-     * Also the users (again, if they are active) can get owner's socket id
-     * Pretty much puts keeping track of sockets onto individual clients, so the server can chill
-     */
+    public async addCharacter(socket: Socket, data: Partial<AddCharacterEmit> | undefined) {
+        const roomID = this.joinedRoom(socket, data?.roomID, 'add-character');
+        const ownerID = roomID && await this.userIDOf(roomID, 'owner');
+        if (!roomID || !ownerID) {
+            return;
+        }
+        const receivers = await this.socketsInRoom(roomID, [ownerID]);
+        this.emitTo(receivers.filter(id => id !== socket.id), 'add-character', data?.character);
+    }
+
+    public async deleteCharacter(socket: Socket, data: Partial<DeleteCharacterEmit> | undefined) {
+        const roomID = this.joinedRoom(socket, data?.roomID, 'delete-character');
+        const ownerID = roomID && await this.userIDOf(roomID, 'owner');
+        if (!roomID || !ownerID) {
+            return;
+        }
+        const senderID = (<SocketUser> socket.data.user)._id.toString();
+        const playerIDs = typeof data?.playerID === 'string' ? [data.playerID] : [];
+        const receivers = await this.socketsInRoom(roomID, [...new Set([ownerID, senderID, ...playerIDs])]);
+        this.emitTo(receivers, 'delete-character', data?.characterID, data?.isNPC);
+    }
+
+    // Puts the socket in the Campaign's room if its User is the Campaign Owner or a Player; events are addressed to people in that room.
     public async joinRoom(socket: Socket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
         const userID = (<SocketUser> socket.data.user)._id.toString();
         const members = await this.getMembers(data?.roomID);
@@ -94,17 +122,8 @@ export default class SocketsController {
 
         logger.info({ userID, roomID }, `user '${userID}' joined socket room '${roomID}' successfully`);
 
-        this.io.to(roomID).emit('user-joined-room', { userID, socketID: socket.id, isOwner });
         socket.join(roomID);
         ack({ ok: true });
-    }
-
-    public async ackUserJoin(_: Socket, data: ACKUserJoinEmit) {
-        this.io.to(data.joinedUserSocketID).emit('ack-join', data.ownerSocketID);
-    }
-
-    public async ackOwnerJoin(_: Socket, data: ACKOwnerJoinEmit) {
-        this.io.to(data.ownerSocketID).emit('ack-owner-join', { userID: data.userID, socketID: data.socketID });
     }
 
     /**
@@ -154,9 +173,7 @@ export default class SocketsController {
         }
         const ownerID = mode === MESSAGE_MODES.GM ? (await this.getMembers(roomID))?.ownerID : undefined;
         const receivers = await this.socketsInRoom(roomID, [senderID, ...(ownerID ? [ownerID] : [])]);
-        if (receivers.length > 0) {
-            this.io.to(receivers).emit('chat-message', messageData);
-        }
+        this.emitTo(receivers, 'chat-message', messageData);
     }
     
 }
