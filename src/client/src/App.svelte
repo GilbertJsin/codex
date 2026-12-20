@@ -10,6 +10,7 @@
 	import Game from "./routes/Game.svelte";
 	import { axiosPublic } from "./axiosPublic";
 	import { createAuthErrorHandler } from "./refreshOnAuthError";
+	import { returnPathFrom } from "./returnPath";
 	import mem from "mem";
     import { onMount } from "svelte";
     import { cssVarTheme } from "./util/util";
@@ -54,7 +55,11 @@
 			}, 600000 - 30000); // 10 minutes - 30 seconds
 
 			if (response.status === 200 && $location === '/auth') {
-				replace('/');
+				// already signed in on the sign-in page: carry on to where a Torchlit Sign-in asked to return,
+				// after the forced Password Change if there is one (ChangePassword goes back then)
+				const returnPath = returnPathFrom($querystring);
+				if (!returnPath) replace('/');
+				else if (response.data.mustChangePassword !== true) window.location.assign(returnPath);
 			}
 			return response.status === 200;
 		}

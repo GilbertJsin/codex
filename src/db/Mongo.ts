@@ -208,6 +208,7 @@ export async function setUpDB() {
     await createCollectionIfNotExists("characters", db);
     await createCollectionIfNotExists("monsters", db);
     await createCollectionIfNotExists("sessions", db);
+    await createCollectionIfNotExists("authCodes", db);
     await ensureUsernameIndex(db);
     const sessions = db.collection("sessions");
     await sessions.createIndex({ "tokenHash": 1 }, { unique: true });
@@ -215,6 +216,10 @@ export async function setUpDB() {
     await sessions.createIndex({ "userId": 1 });
     // TTL cleanup runs about once a minute, so queries in services/sessions.ts still check expiresAt themselves
     await sessions.createIndex({ "expiresAt": 1 }, { expireAfterSeconds: 0 });
+    const authCodes = db.collection("authCodes");
+    await authCodes.createIndex({ "codeHash": 1 }, { unique: true });
+    // as for sessions, redeemAuthCode checks expiresAt itself: the sweep can be a minute late
+    await authCodes.createIndex({ "expiresAt": 1 }, { expireAfterSeconds: 0 });
     await migrateAdminFlag();
     await migrateRemoveRefreshToken();
     // await fixMissingMonstersArrays();
