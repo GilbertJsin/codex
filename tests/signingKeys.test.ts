@@ -1,4 +1,5 @@
-import { createPrivateKey, KeyObject } from 'crypto';
+import { spawnSync } from 'child_process';
+import { createPrivateKey, generateKeyPairSync, KeyObject } from 'crypto';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
@@ -89,11 +90,17 @@ describe('signing keys', () => {
     });
 
     it('creates the keys directory when it does not exist yet', () => {
-        const dir = path.join(tempKeysDir(), 'nested', 'keys');
+        const dir = path.join(tempKeysDir(), 'keys');
 
         loadSigningKeys(dir);
 
         expect(existsSync(path.join(dir, 'current.pem'))).toBe(true);
+    });
+
+    it('refuses to load when the parent of the keys directory does not exist', () => {
+        const dir = path.join(tempKeysDir(), 'missing', 'keys');
+
+        expect(() => loadSigningKeys(dir)).toThrow(/not writable/);
     });
 
     it('refuses to load when the keys directory is not writable, even if current.pem exists', () => {
@@ -113,6 +120,46 @@ describe('signing keys', () => {
 
         expect(() => loadSigningKeys(dir)).toThrow(/current\.pem/);
     });
+
+    it('refuses an RSA key under 2048 bits, naming the file', () => {
+        const dir = tempKeysDir();
+        const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024 });
+        writeFileSync(path.join(dir, 'current.pem'), privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+
+        expect(() => loadSigningKeys(dir)).toThrow(/current\.pem is a 1024-bit RSA key; at least 2048 bits are required/);
+    });
+});
+
+// Run as child processes with a timeout: a KEYS_DIR whose parent can't be created once hung
+// Node's recursive mkdir forever, and a hang in-process would stall the whole suite.
+describe('a KEYS_DIR that cannot be created', () => {
+    const UNCREATABLE = '/proc/codex-keys';
+    const TIMEOUT_MS = 30000;
+
+    // node itself rather than npx, so the timeout's SIGKILL reaches the process that would spin.
+    const run = (script: string) => spawnSync(process.execPath, [require.resolve('ts-node/dist/bin'), '--transpile-only', script], {
+        cwd: path.join(__dirname, '..'),
+        env: { ...process.env, KEYS_DIR: UNCREATABLE, PINO_LOG_LEVEL: 'info' },
+        encoding: 'utf8',
+        timeout: TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+    });
+
+    it('stops yarn rotate-keys with an error instead of hanging', () => {
+        const result = run('src/bin/rotateKeys.ts');
+
+        expect(result.signal).toBeNull();
+        expect(result.status).toBe(1);
+        expect(result.stderr).toMatch(/not writable/);
+    }, TIMEOUT_MS + 5000);
+
+    it('stops Codex on start instead of hanging', () => {
+        const result = run('src/index.ts');
+
+        expect(result.signal).toBeNull();
+        expect(result.status).toBe(1);
+        expect(result.stdout + result.stderr).toMatch(/not writable/);
+    }, TIMEOUT_MS + 5000);
 });
 
 describe('rotating the signing keys', () => {

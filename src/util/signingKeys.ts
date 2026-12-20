@@ -50,6 +50,11 @@ const readKey = (dir: string, slot: KeySlot): SigningKey | undefined => {
     if (privateKey.asymmetricKeyType !== 'rsa') {
         throw new Error(`${file} is not an RSA key`);
     }
+    // jsonwebtoken refuses to sign with a shorter key, so catch it here rather than at every sign-in.
+    const bits = privateKey.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (bits < MODULUS_LENGTH) {
+        throw new Error(`${file} is a ${bits}-bit RSA key; at least ${MODULUS_LENGTH} bits are required`);
+    }
     const publicKey = createPublicKey(privateKey);
     return { slot, kid: jwkThumbprint(publicKey), privateKey, publicKey };
 };
@@ -60,9 +65,16 @@ const generateCurrentKey = (dir: string) => {
     writeFileSync(keyFile(dir, 'current'), privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' });
 };
 
+// Creates only the leaf directory: Node's recursive mkdir loops forever when a parent can't be
+// created (a KEYS_DIR under /proc, say). Any failure, a missing parent included, means not writable.
 const ensureWritableDir = (dir: string) => {
     try {
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        try {
+            mkdirSync(dir, { mode: 0o700 });
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        }
+        if (!statSync(dir).isDirectory()) throw new Error('not a directory');
         accessSync(dir, constants.W_OK);
     } catch {
         throw new Error(`KEYS_DIR ${dir} is not writable`);
