@@ -4,7 +4,7 @@
     import { params } from "svelte-spa-router";
     import { slide } from "svelte/transition";
     import type ItemShadowdark from "../../../../interfaces/Shadowdark/ItemShadowdark";
-    import { messageMode, modifyCharacter, ownerSocketID, selectedCharacter, sendSkillCheck, socket, user } from "../../../../stores";
+    import { messageMode, modifyCharacter, selectedCharacter, sendSkillCheck, socket, user } from "../../../../stores";
     import InPlaceEdit from "../../../InPlaceEdit.svelte";
     import SimpleButton from "../../../SimpleButton.svelte";
     import SimpleIconButton from "../../../SimpleIconButton.svelte";

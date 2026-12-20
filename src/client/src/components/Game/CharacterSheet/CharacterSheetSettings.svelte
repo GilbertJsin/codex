@@ -1,6 +1,6 @@
 <script lang="ts">
     import CharacterSheetMenu from "./Components/CharSheetMenu.svelte";
-    import { selectedCharacter, user, socket, ownerSocketID, userIDPairs } from "../../../stores";
+    import { selectedCharacter, user, socket } from "../../../stores";
     import Dialog, { Content, Actions } from '@smui/dialog';
     import { params, replace } from "svelte-spa-router";
     import type UserSimple from "../../../interfaces/UserSimple";
@@ -27,7 +27,7 @@
                 isNPC: isNPC
             });
             
-            $socket.emit('delete-character', { ownerSocketID: $ownerSocketID, userSocketID: $userIDPairs[character.playerID], characterID: character._id, isNPC: isNPC });
+            $socket.emit('delete-character', { roomID: $params.id, playerID: isNPC ? undefined : character.playerID, characterID: character._id, isNPC: isNPC });
             selectedCharacter.set(undefined);
             character = undefined;
 		}

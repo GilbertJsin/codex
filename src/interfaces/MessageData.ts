@@ -11,5 +11,4 @@ export default interface MessageData {
     messageMode: number;
     rollResult?: RollResultData,
     langData?: LangData,
-    ownerSocketID: string,
 }
