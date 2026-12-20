@@ -1,6 +1,6 @@
 <script lang="ts">
     import { slide, fade } from 'svelte/transition';
-    import { messageMode, modifyCharacter, ownerSocketID, socket, user } from '../../../../stores';
+    import { messageMode, modifyCharacter, socket, user } from '../../../../stores';
     import { params } from "svelte-spa-router";
     import type { Character5E, Spell } from '../../../../interfaces/5E/Character5E';
     import InPlaceEdit from '../../../InPlaceEdit.svelte';
@@ -55,7 +55,6 @@
                 skillName: ''
             },
             gameID: $params.id,
-            ownerSocketID: $ownerSocketID,
             messageMode: $messageMode
         });
     }

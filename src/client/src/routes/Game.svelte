@@ -2,12 +2,11 @@
     import axios from "axios";
     import io from 'socket.io-client';
     import { get } from 'svelte/store';
-    import { user, socket, ownerSocketID, userIDPairs, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword } from '../stores';
+    import { user, socket, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword } from '../stores';
     import { createJoinRoomAckHandler, createSocketConnectErrorHandler, handshakeAuth } from '../socketAuth';
     import { push, replace } from "svelte-spa-router";
     import Chat from "../components/Game/Chat/Chat.svelte";
     import GameInfo from "../components/Game/GameInfo.svelte";
-    import type UserIDPair from "../interfaces/UserIDPair";
     import { nanoid } from "nanoid/non-secure";
     import LoadingCircle from "../components/LoadingCircle.svelte";
     import GameRouterOwner from "../components/Game/GameRouterOwner.svelte";
@@ -39,42 +38,6 @@
             replace('/');
 		}
 	}
-
-    $socket.on('user-joined-room', (joinedUser: UserIDPair) => {
-
-        // if you are the owner, and user joins
-        if ($user && $user.gameData && $user._id === $user.gameData.owner) {
-            // save user's id pair inside the userIDPairs store (Record<userID, socketID>)
-            userIDPairs.update( userIDPairs => {
-                userIDPairs[joinedUser.userID] = joinedUser.socketID;
-                return userIDPairs;
-            });
-
-            // then send them your/owner's socket id
-            $socket.emit('ack-join', { ownerSocketID: $socket.id, joinedUserSocketID: joinedUser.socketID });
-        }
-
-        // if you are the user, and owner joins
-        if (joinedUser.isOwner) {
-            // save owner's socket into the ownerSocketID store
-            ownerSocketID.set(joinedUser.socketID);
-            // then send them your id pair in response
-            $socket.emit('ack-owner-join', { ownerSocketID: $ownerSocketID, userID: $user._id, socketID: $socket.id });
-        }
-    });
-
-    // if user joins after the owner, owner sends their socketID to the user through 'ack-join'
-    $socket.on('ack-join', (ownerAckSocketID: string) => {
-        ownerSocketID.set(ownerAckSocketID);
-    });
-
-    // if owner joins after the user, user sends their ID pair to the owner through 'ack-owner-join' and it ends up here
-    $socket.on('ack-owner-join', (userAckIDPair: UserIDPair) => {
-        userIDPairs.update( userIDPairs => {
-                userIDPairs[userAckIDPair.userID] = userAckIDPair.socketID;
-                return userIDPairs;
-        });
-    });
 
     /**
      * Formats modifier to show plus signs if the modifier is positive
@@ -116,7 +79,6 @@
                 target
             },
             gameID: params.id,
-            ownerSocketID: $ownerSocketID,
             messageMode: $messageMode
         });
     });

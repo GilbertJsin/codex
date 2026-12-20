@@ -1,6 +1,6 @@
 <script lang="ts">
     import { params } from "svelte-spa-router";
-    import { user, socket, ownerSocketID, messageMode } from '../../../stores';
+    import { user, socket, messageMode } from '../../../stores';
     import type MessageData from "../../../interfaces/MessageData";
     import MessageGrid from "./MessageGrid.svelte";
     import SimpleIconButton from "../../SimpleIconButton.svelte";
@@ -30,7 +30,6 @@
             }, 
             messageText: messageText, 
             gameID: $params.id,
-            ownerSocketID: $ownerSocketID,
             messageMode: $messageMode
         });
         messageText = '';

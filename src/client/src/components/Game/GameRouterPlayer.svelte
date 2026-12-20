@@ -2,7 +2,7 @@
     import type GameData from "../../interfaces/GameData";
     import axios from 'axios';
     import { params, replace } from "svelte-spa-router";
-    import { user, socket, ownerSocketID } from '../../stores';
+    import { user, socket } from '../../stores';
     import SimpleButton from "../SimpleButton.svelte";
     import CharacterSheetRouter from "./CharacterSheet/CharacterSheetRouter.svelte";
     import GAME_SYSTEMS from "../../enum/GameSystems";
@@ -21,9 +21,8 @@
 
             character = response.data.characterInfo;
 			user.set(Object.assign($user, {gameData: Object.assign( gameData, { characters: gameData.characters.concat([response.data.characterInfo]) })}));
-            if ($ownerSocketID) {
-                $socket.emit('add-character', { ownerSocketID: $ownerSocketID, character: character });
-            }
+            // the server sends it on to the Campaign Owner, if they are in the game
+            $socket.emit('add-character', { roomID: $params.id, character: character });
 		}
 		catch {
             replace('/');

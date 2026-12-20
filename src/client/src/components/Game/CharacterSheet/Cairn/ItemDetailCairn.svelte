@@ -4,7 +4,7 @@
     import { params } from "svelte-spa-router";
     import { slide } from "svelte/transition";
     import type { ItemCairn } from "../../../../interfaces/Cairn/CharacterCairn";
-    import { messageMode, modifyCharacter, ownerSocketID, selectedCharacter, sendSkillCheck, socket, user } from "../../../../stores";
+    import { messageMode, modifyCharacter, selectedCharacter, sendSkillCheck, socket, user } from "../../../../stores";
     import InPlaceEdit from "../../../InPlaceEdit.svelte";
     import SimpleButton from "../../../SimpleButton.svelte";
 
@@ -76,7 +76,6 @@
                 skillName: ''
             },
             gameID: $params.id,
-            ownerSocketID: $ownerSocketID,
             messageMode: $messageMode
         });
     }
