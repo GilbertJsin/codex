@@ -8,8 +8,8 @@ import userRoutes from './routes/UserRoutes';
 import ownerRoutes from './routes/OwnerRoutes';
 import adminRoutes from './routes/AdminRoutes';
 import cookieParser from 'cookie-parser';
-import SocketsController from "./controllers/SocketsIO/SocketsController";
 import logger from './logger';
+import { setUpSockets } from './sockets';
 import { isCookieSecure } from './util/refreshCookie';
 import { codexIssuer } from './util/issuer';
 import { configuredKeysDir, describeKeys, initSigningKeys } from './util/signingKeys';
@@ -46,38 +46,7 @@ const main = async () => {
     const httpServer = createServer(app);
 
     const io = new Server(httpServer);
-    const socketsController = new SocketsController(io);
-    
-    io.on("connection", (socket) => {
-        socket.on('join-room', data => {
-            socketsController.joinRoom(socket, data);
-        });
-
-        socket.on('ack-join', data => {
-            socketsController.ackUserJoin(socket, data);
-        });
-
-        socket.on('ack-owner-join', data => {
-            socketsController.ackOwnerJoin(socket, data);
-        });
-
-        socket.on('chat-message', data => {
-            socketsController.handleMessage(socket, data);
-        });
-
-        socket.on('change-character', data => {
-            socketsController.changeCharacter(socket, data);
-        });
-
-        socket.on('add-character', data => {
-            socketsController.addCharacter(socket, data);
-        });
-
-        socket.on('delete-character', data => {
-            socketsController.deleteCharacter(socket, data);
-        });
-
-    });
+    setUpSockets(io);
 
     app.use(express.static('src/client/public'));
     app.use(express.json());
