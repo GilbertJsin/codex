@@ -6,7 +6,7 @@ import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
 import { setUpSockets } from '../src/sockets';
 import { getCollection } from '../src/db/Mongo';
 import MESSAGE_MODES from '../src/enum/MESSAGE_MODES';
-import { makeToken, useTestDB } from './helpers';
+import { makeSocketToken, useTestDB } from './helpers';
 
 useTestDB();
 
@@ -60,7 +60,7 @@ const usernames = new Map([[ownerID, 'owner'], [playerID, 'player'], [otherPlaye
 const connected = async (userID: ObjectId) => {
     const client = connectClient(url, {
         transports: ['websocket'], reconnection: false, forceNew: true,
-        auth: { token: makeToken(userID, usernames.get(userID) ?? `user-${userID}`) },
+        auth: { token: await makeSocketToken(userID, usernames.get(userID) ?? `user-${userID}`) },
     });
     clients.push(client);
     await new Promise<void>((resolve, reject) => {

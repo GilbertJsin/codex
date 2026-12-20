@@ -134,6 +134,13 @@ describe('ending a Session disconnects its sockets', () => {
         expect(await disconnected).toEqual(['io server disconnect', 'io server disconnect']);
     });
 
+    it("refuses that Session's access token with invalid_token if it connects again after signing out", async () => {
+        const laptop = await signIn();
+        await request(app).post('/api/auth/signout').set('Cookie', laptop.cookie);
+
+        await expect(connect(laptop.accessToken)).rejects.toMatchObject({ data: { code: 'invalid_token' } });
+    });
+
     it('the client does not try to reconnect after its Session ends', async () => {
         const laptop = await signIn();
         const tab = await connect(laptop.accessToken);

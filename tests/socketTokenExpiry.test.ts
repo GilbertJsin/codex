@@ -8,7 +8,7 @@ import { handshakeAuth, wireGameSocket } from '../src/client/src/socketAuth';
 import { getCollection } from '../src/db/Mongo';
 import { sessionRoom, setUpSockets } from '../src/sockets';
 import { signingKeys } from '../src/util/signingKeys';
-import { useTestDB } from './helpers';
+import { insertSession, useTestDB } from './helpers';
 
 useTestDB();
 
@@ -47,9 +47,15 @@ const connected = (client: ClientSocket) => new Promise<void>((resolve, reject) 
 
 const nextDisconnect = (client: ClientSocket) => new Promise<string>(resolve => client.once('disconnect', resolve));
 
+// The Session the tokens below are issued to, stored before each test (the handshake refuses a token whose Session is gone).
+let sessionID: ObjectId;
+beforeEach(async () => {
+    sessionID = await insertSession(new ObjectId());
+});
+
 // An access token like signAccessToken's, but one that expires `seconds` from now rather than in 600 s.
 // exp is in whole seconds, so it can come up to a second sooner: anything meant to connect first needs at least 2.
-const tokenExpiringIn = (userID: ObjectId, seconds: number, sessionID = new ObjectId()) => jwt.sign(
+const tokenExpiringIn = (userID: ObjectId, seconds: number) => jwt.sign(
     { sub: userID.toString(), preferred_username: `user-${userID}`, iss: 'https://codex.test', aud: 'codex', sid: sessionID.toString(), exp: Math.floor(Date.now() / 1000) + seconds },
     signingKeys().current.privateKey,
     { algorithm: 'RS256', keyid: signingKeys().current.kid },
@@ -172,8 +178,7 @@ describe('the game client', () => {
     });
 
     it('neither refreshes nor reconnects when its Session ends', async () => {
-        const sessionID = new ObjectId();
-        const { client, calls } = gameSocket({ current: tokenExpiringIn(ownerID, 600, sessionID) }, async () => true);
+        const { client, calls } = gameSocket({ current: tokenExpiringIn(ownerID, 600) }, async () => true);
         client.connect();
         await until(() => inCampaignRoom(client));
 

@@ -4,6 +4,7 @@ import { Server, Socket } from "socket.io";
 import SocketsController from "./controllers/SocketsIO/SocketsController";
 import logger from "./logger";
 import { onCampaignRemoval } from "./services/campaignRemovals";
+import { sessionExists } from "./services/sessions";
 import { onSessionsEnded } from "./services/sessionsEnded";
 import { TokenUser, verifyAccessToken } from "./util/verifyAccessToken";
 
@@ -38,12 +39,24 @@ const userFromHandshake = (socket: Socket) => {
     return { ...user, sid: user.sid, exp };
 };
 
-const authenticate = (socket: Socket, next: (err?: Error) => void) => {
+const authenticate = async (socket: Socket, next: (err?: Error) => void) => {
     let user: ReturnType<typeof userFromHandshake>;
     try {
         user = userFromHandshake(socket);
     } catch (err) {
         logger.info({ error: err }, `socket refused: invalid token`);
+        return next(refusal('invalid_token'));
+    }
+    // a token outlives its Session by up to its 600 s; once the Session has ended, so has the socket access it gave
+    let exists: boolean;
+    try {
+        exists = await sessionExists(user.sid);
+    } catch (err) {
+        logger.error({ error: err }, `socket refused: could not look up session '${user.sid}'`);
+        return next(new Error('could not check the session'));
+    }
+    if (!exists) {
+        logger.info({ userID: user._id, sid: user.sid }, `socket refused: session '${user.sid}' has ended`);
         return next(refusal('invalid_token'));
     }
     // Unlike the HTTP API, nothing a socket does is allowed while the User holds a Temporary Password.
@@ -92,6 +105,10 @@ export const setUpSockets = (io: Server) => {
         const user = <SocketUser> socket.data.user;
         socket.join(userRoom(user._id));
         socket.join(sessionRoom(user.sid));
+        // the Session may have ended while the handshake was checked, before the socket was in its room to be disconnected
+        sessionExists(user.sid).then(exists => {
+            if (!exists) socket.disconnect(true);
+        }, err => logger.error({ error: err }, `could not check session '${user.sid}' of a new socket`));
 
         // A socket lasts no longer than its access token. It is told why first, so the client can tell this apart
         // from a Session ending (after which it must not reconnect), refresh, and reconnect with a new token.

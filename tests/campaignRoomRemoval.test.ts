@@ -8,7 +8,7 @@ import request from 'supertest';
 import { getCollection } from '../src/db/Mongo';
 import ownerRoutes from '../src/routes/OwnerRoutes';
 import { setUpSockets } from '../src/sockets';
-import { buildApp, makeToken, useTestDB } from './helpers';
+import { buildApp, makeSocketToken, makeToken, useTestDB } from './helpers';
 
 useTestDB();
 
@@ -56,7 +56,7 @@ const ownerToken = () => makeToken(ownerID, 'owner');
 
 // A game connection for the User, connected and in the given Campaign's room.
 const inRoom = async (userID: ObjectId, roomID: string) => {
-    const client = connectClient(url, { transports: ['websocket'], forceNew: true, auth: { token: makeToken(userID, `user-${userID}`) } });
+    const client = connectClient(url, { transports: ['websocket'], forceNew: true, auth: { token: await makeSocketToken(userID, `user-${userID}`) } });
     clients.push(client);
     await new Promise<void>((resolve, reject) => {
         client.once('connect', resolve);
