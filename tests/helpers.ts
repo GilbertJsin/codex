@@ -50,9 +50,9 @@ export const insertUser = async (username: string, extra: Document = {}) => {
 export const makeToken = (_id: ObjectId, username: string, sessionId: ObjectId = new ObjectId()) =>
     signAccessToken({ _id, username }, sessionId);
 
-// Verifies an access token the way Torchlit would: RS256 against Codex's current public key.
+// Verifies an access token the way Torchlit would: RS256 against Codex's current public key, from Codex's issuer.
 export const verifyAccessToken = (token: string) =>
-    <jwt.JwtPayload> jwt.verify(token, signingKeys().current.publicKey, { algorithms: ['RS256'] });
+    <jwt.JwtPayload> jwt.verify(token, signingKeys().current.publicKey, { algorithms: ['RS256'], issuer: 'https://codex.test', audience: 'codex' });
 
 export const buildApp = () => {
     const app = express();

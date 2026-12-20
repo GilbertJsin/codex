@@ -41,11 +41,12 @@ const verifyToken = (req: Request, res: Response, next: NextFunction) => {
       return res.status(401).send("Invalid token"); 
     }
 
-    req.user = Object.assign(jwtObj?.user, {
-      _id: new ObjectId(jwtObj?.user._id),
-      sid: jwtObj?.sid,
-      mustChangePassword: jwtObj?.mustChangePassword === true
-    });
+    req.user = {
+      _id: new ObjectId(jwtObj.sub),
+      username: jwtObj.preferred_username,
+      sid: jwtObj.sid,
+      mustChangePassword: jwtObj.mustChangePassword === true
+    };
   } catch (err) {
     logger.error({ error: err }, `JWT token is invalid`);
     return res.status(401).send("Invalid token");
