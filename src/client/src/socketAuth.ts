@@ -1,0 +1,18 @@
+// The socket's side of authentication, kept free of socket.io and Svelte so it can be tested.
+// The server reads the access token from the handshake's auth (never the query string or the refresh
+// cookie) and refuses the connection with connect_error, whose data.code says why.
+
+// socket.io-client's `auth` option as a function, so each (re)connect sends the token current at that moment.
+export const handshakeAuth = (accessToken: () => string | undefined) =>
+    (send: (data: { token?: string }) => void) => send({ token: accessToken() });
+
+export interface SocketConnectErrorDeps {
+    onPasswordChangeRequired: () => void;
+}
+
+export const createSocketConnectErrorHandler = (deps: SocketConnectErrorDeps) => (error: Error & { data?: any }) => {
+    // as with the HTTP API: a refresh would return the same claim, so open the forced dialog instead
+    if (error?.data?.code === 'password_change_required') {
+        deps.onPasswordChangeRequired();
+    }
+};
