@@ -30,3 +30,52 @@ export const createJoinRoomAckHandler = (deps: JoinRoomAckDeps) => (ack: JoinRoo
         deps.onNotInCampaign();
     }
 };
+
+// The few parts of socket.io-client's Socket that wireGameSocket uses.
+export interface GameSocket {
+    on(event: string, listener: (...args: any[]) => void): unknown;
+    emit(event: string, ...args: any[]): unknown;
+    connect(): unknown;
+}
+
+export interface GameSocketDeps extends SocketConnectErrorDeps, JoinRoomAckDeps {
+    roomID: string;
+    // the existing refresh flow; true if it got a new access token
+    refresh: () => Promise<boolean>;
+    onSignedOut: () => void;
+}
+
+// Keeps a game socket in its Campaign's room for as long as the User stays signed in.
+// When the server ends the socket because its access token expired (it says 'token-expired' first), or refuses a
+// connect with invalid_token, the client refreshes once and connects again; if the refresh fails it signs out.
+// Any other server-side disconnect, such as the Session ending, is final.
+// Every connect joins the Campaign's room again: the server keeps nothing else per socket.
+export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
+    let tokenExpired = false;
+
+    const refreshAndReconnect = async () => {
+        if (await deps.refresh()) {
+            socket.connect();
+        }
+        else {
+            deps.onSignedOut();
+        }
+    };
+
+    socket.on('connect', () => {
+        tokenExpired = false;
+        socket.emit('join-room', { roomID: deps.roomID }, createJoinRoomAckHandler(deps));
+    });
+
+    socket.on('token-expired', () => {
+        tokenExpired = true;
+    });
+
+    socket.on('disconnect', (reason: string) => {
+        if (tokenExpired && reason === 'io server disconnect') {
+            refreshAndReconnect();
+        }
+    });
+
+    socket.on('connect_error', createSocketConnectErrorHandler(deps));
+};
