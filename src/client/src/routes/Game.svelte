@@ -1,7 +1,9 @@
 <script lang="ts">
     import axios from "axios";
     import io from 'socket.io-client';
-    import { user, socket, ownerSocketID, userIDPairs, formatModifier, sendSkillCheck, messageMode } from '../stores';
+    import { get } from 'svelte/store';
+    import { user, socket, ownerSocketID, userIDPairs, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword } from '../stores';
+    import { createSocketConnectErrorHandler, handshakeAuth } from '../socketAuth';
     import { push, replace } from "svelte-spa-router";
     import Chat from "../components/Game/Chat/Chat.svelte";
     import GameInfo from "../components/Game/GameInfo.svelte";
@@ -13,8 +15,12 @@
 
     export let params: { id?: string } = {};
 
-    // initialises socket
-    socket.set(io());
+    // initialises socket; the server refuses it without a valid access token in the handshake, so it
+    // only connects once loadGame's request has made sure there is one (after a reload there isn't yet)
+    socket.set(io({ auth: handshakeAuth(() => get(accessToken)), autoConnect: false }));
+    $socket.on('connect_error', createSocketConnectErrorHandler({
+        onPasswordChangeRequired: () => mustChangePassword.set(true),
+    }));
 
     // returns current campaign object or redirects to dashboard
     const loadGame = async () => {
@@ -22,6 +28,7 @@
 			const response = await axios.get(`/api/game/${params.id}`);
                         
 			user.set(response.data.userInfo);
+            $socket.connect();
             $socket.emit('join-room', { roomID: params.id, userID: $user._id });
 			return $user.gameData;
 		}
