@@ -5,7 +5,7 @@
 	import NotFound from "./routes/NotFound.svelte";
 	import Dashboard from "./routes/Dashboard.svelte";
 	import Auth from "./routes/Auth.svelte";
-	import { accessToken, mustChangePassword, user } from "./stores";
+	import { accessToken, mustChangePassword, refreshAccessToken as refreshAccessTokenStore, user } from "./stores";
 	import ChangePassword from "./components/Campaign/ChangePassword.svelte";
 	import Game from "./routes/Game.svelte";
 	import { axiosPublic } from "./axiosPublic";
@@ -96,6 +96,7 @@
 	}
 
 	const memoizedRefreshToken = mem(refreshAccessToken, { maxAge });
+	refreshAccessTokenStore.set(() => memoizedRefreshToken());
 
 	onMount(() => {
 		const colorThemeID = localStorage.theme || "default";
