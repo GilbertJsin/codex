@@ -11,10 +11,9 @@ export const SIGNING_ALGORITHM = 'RS256';
 const MODULUS_LENGTH = 2048;
 const DEFAULT_KEYS_DIR = 'keys';
 
-export type KeySlot = 'current' | 'previous';
+type KeySlot = 'current' | 'previous';
 
 export interface SigningKey {
-    slot: KeySlot,
     kid: string,
     privateKey: KeyObject,
     publicKey: KeyObject,
@@ -50,19 +49,43 @@ const readKey = (dir: string, slot: KeySlot): SigningKey | undefined => {
     if (privateKey.asymmetricKeyType !== 'rsa') {
         throw new Error(`${file} is not an RSA key`);
     }
+    // jsonwebtoken refuses to sign with a shorter key, so catch it here rather than at every sign-in.
+    const bits = privateKey.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (bits < MODULUS_LENGTH) {
+        throw new Error(`${file} is a ${bits}-bit RSA key; at least ${MODULUS_LENGTH} bits are required`);
+    }
     const publicKey = createPublicKey(privateKey);
-    return { slot, kid: jwkThumbprint(publicKey), privateKey, publicKey };
+    return { kid: jwkThumbprint(publicKey), privateKey, publicKey };
+};
+
+const generateKeyPem = (): string => {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: MODULUS_LENGTH });
+    return <string> privateKey.export({ type: 'pkcs8', format: 'pem' });
 };
 
 const generateCurrentKey = (dir: string) => {
-    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: MODULUS_LENGTH });
     // 'wx' so an existing file is never overwritten.
-    writeFileSync(keyFile(dir, 'current'), privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' });
+    writeFileSync(keyFile(dir, 'current'), generateKeyPem(), { mode: 0o600, flag: 'wx' });
 };
 
+// Writes a temp file next to file, then renames it over file, so file is always either the old key or the new one.
+const replaceKeyFile = (file: string, pem: string | Buffer) => {
+    const temp = `${file}.tmp`;
+    rmSync(temp, { force: true });
+    writeFileSync(temp, pem, { mode: 0o600, flag: 'wx' });
+    renameSync(temp, file);
+};
+
+// Creates only the leaf directory: Node's recursive mkdir loops forever when a parent can't be
+// created (a KEYS_DIR under /proc, say). Any failure, a missing parent included, means not writable.
 const ensureWritableDir = (dir: string) => {
     try {
-        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        try {
+            mkdirSync(dir, { mode: 0o700 });
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        }
+        if (!statSync(dir).isDirectory()) throw new Error('not a directory');
         accessSync(dir, constants.W_OK);
     } catch {
         throw new Error(`KEYS_DIR ${dir} is not writable`);
@@ -100,8 +123,9 @@ export interface Rotation {
     warning?: string,
 }
 
-// Drops previous.pem, renames current.pem to previous.pem and generates a new current.pem.
-// Codex reads KEYS_DIR only on start, so the rotation applies at the next restart.
+// Drops previous.pem, moves current.pem to previous.pem and generates a new current.pem.
+// Each step replaces a file in one rename, in an order that never leaves KEYS_DIR without current.pem;
+// previous.pem is only replaced when there is a current.pem to take its place. Codex reads KEYS_DIR only on start, so the rotation applies at the next restart.
 export const rotateKeys = (dir: string): Rotation => {
     ensureWritableDir(dir);
     const current = keyFile(dir, 'current');
@@ -116,13 +140,17 @@ export const rotateKeys = (dir: string): Rotation => {
         }
     }
 
-    rmSync(previous, { force: true });
-    if (existsSync(current)) renameSync(current, previous);
-    generateCurrentKey(dir);
+    const newKey = generateKeyPem();
+    if (existsSync(current)) replaceKeyFile(previous, readFileSync(current));
+    replaceKeyFile(current, newKey);
 
     const keys = loadSigningKeys(dir);
     return { current: keys.current.kid, previous: keys.previous?.kid, warning };
 };
+
+// How the startup log and yarn rotate-keys name the keys: "current key <kid>, previous key <kid>".
+export const describeKeys = ({ current, previous }: { current: string, previous?: string }): string =>
+    `current key ${current}${previous ? `, previous key ${previous}` : ''}`;
 
 let loaded: SigningKeys | undefined;
 

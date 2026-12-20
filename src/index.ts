@@ -12,23 +12,17 @@ import SocketsController from "./controllers/SocketsIO/SocketsController";
 import logger from './logger';
 import { isCookieSecure } from './util/refreshCookie';
 import { codexIssuer } from './util/issuer';
-import { initSigningKeys } from './util/signingKeys';
+import { configuredKeysDir, describeKeys, initSigningKeys } from './util/signingKeys';
 
 dotenv.config();
 
 // Before anything is served: Codex refuses to start without a valid CODEX_ISSUER or a usable KEYS_DIR.
 try {
     logger.info(`issuing access tokens as ${codexIssuer()}`);
-} catch (err) {
-    logger.fatal(`cannot start: ${(err as Error).message}`);
-    process.exit(1);
-}
-
-try {
     const keys = initSigningKeys();
-    logger.info(`signing access tokens with key ${keys.current.kid}${keys.previous ? `, still accepting key ${keys.previous.kid}` : ''}`);
-} catch (err) {
-    logger.fatal(`cannot load the access token signing keys: ${(err as Error).message}`);
+    logger.info(`signing access tokens with ${describeKeys({ current: keys.current.kid, previous: keys.previous?.kid })}`);
+} catch (error) {
+    logger.fatal({ issuer: process.env.CODEX_ISSUER, keysDir: configuredKeysDir() }, `cannot start: ${(error as Error).message}`);
     process.exit(1);
 }
 
