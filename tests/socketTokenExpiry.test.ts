@@ -4,11 +4,13 @@ import jwt from 'jsonwebtoken';
 import { ObjectId } from 'mongodb';
 import { Server } from 'socket.io';
 import { io as connectClient, ManagerOptions, Socket as ClientSocket, SocketOptions } from 'socket.io-client';
-import { handshakeAuth, wireGameSocket } from '../src/client/src/socketAuth';
+import { handshakeAuth, wireCampaignSocket } from '../src/client/src/socketAuth';
 import { getCollection } from '../src/db/Mongo';
+import { announceCampaignRemoval } from '../src/services/campaignRemovals';
 import { sessionRoom, setUpSockets } from '../src/sockets';
+import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
-import { useTestDB } from './helpers';
+import { insertSession, useTestDB } from './helpers';
 
 useTestDB();
 
@@ -47,9 +49,15 @@ const connected = (client: ClientSocket) => new Promise<void>((resolve, reject) 
 
 const nextDisconnect = (client: ClientSocket) => new Promise<string>(resolve => client.once('disconnect', resolve));
 
+// The Session the tokens below are issued to, stored before each test (the handshake refuses a token whose Session is gone).
+let sessionID: ObjectId;
+beforeEach(async () => {
+    sessionID = await insertSession(new ObjectId());
+});
+
 // An access token like signAccessToken's, but one that expires `seconds` from now rather than in 600 s.
 // exp is in whole seconds, so it can come up to a second sooner: anything meant to connect first needs at least 2.
-const tokenExpiringIn = (userID: ObjectId, seconds: number, sessionID = new ObjectId()) => jwt.sign(
+const tokenExpiringIn = (userID: ObjectId, seconds: number) => jwt.sign(
     { sub: userID.toString(), preferred_username: `user-${userID}`, iss: 'https://codex.test', aud: 'codex', sid: sessionID.toString(), exp: Math.floor(Date.now() / 1000) + seconds },
     signingKeys().current.privateKey,
     { algorithm: 'RS256', keyid: signingKeys().current.kid },
@@ -69,7 +77,7 @@ describe('a socket whose access token expires', () => {
     });
 });
 
-describe('the game client', () => {
+describe('the Campaign client', () => {
     const ownerID = new ObjectId();
     let campaignID: string;
 
@@ -82,19 +90,19 @@ describe('the game client', () => {
         campaignID = insertedId.toString();
     });
 
-    // A socket set up the way Game.svelte sets one up, whose handshake sends whatever `token` holds at each (re)connect.
+    // A socket set up the way Game.svelte (the Campaign screen) sets one up, whose handshake sends whatever `token` holds at each (re)connect.
     // `refresh` stands in for the existing refresh flow.
-    const gameSocket = (token: { current: string }, refresh: () => Promise<boolean>) => {
+    const campaignSocket = (token: { current: string }, refresh: () => Promise<boolean>) => {
         const client = connect({ auth: handshakeAuth(() => token.current), autoConnect: false });
-        const calls = { refresh: 0, signedOut: 0 };
-        wireGameSocket(client, {
+        const calls = { refresh: 0, signedOut: 0, notInCampaign: 0 };
+        const game = wireCampaignSocket(client, {
             roomID: campaignID,
             refresh: () => { calls.refresh++; return refresh(); },
             onSignedOut: () => { calls.signedOut++; },
             onPasswordChangeRequired: () => {},
-            onNotInCampaign: () => {},
+            onNotInCampaign: () => { calls.notInCampaign++; },
         });
-        return { client, calls };
+        return { client, calls, game };
     };
 
     const inCampaignRoom = async (client: ClientSocket) =>
@@ -113,7 +121,7 @@ describe('the game client', () => {
     describe('when its socket is disconnected for expiry', () => {
         it("refreshes once, reconnects with the refreshed token and joins its Campaign's room again", async () => {
             const token = { current: tokenExpiringIn(ownerID, 2) };
-            const { client, calls } = gameSocket(token, async () => { token.current = tokenExpiringIn(ownerID, 600); return true; });
+            const { client, calls } = campaignSocket(token, async () => { token.current = tokenExpiringIn(ownerID, 600); return true; });
             client.connect();
             await until(() => inCampaignRoom(client));
             const firstSocketID = client.id;
@@ -122,18 +130,18 @@ describe('the game client', () => {
             await until(() => client.connected && client.id !== firstSocketID);
             await until(() => inCampaignRoom(client));
 
-            expect(calls).toEqual({ refresh: 1, signedOut: 0 });
+            expect(calls).toEqual({ refresh: 1, signedOut: 0, notInCampaign: 0 });
         });
 
         it('signs out, and stays disconnected, if the refresh fails', async () => {
-            const { client, calls } = gameSocket({ current: tokenExpiringIn(ownerID, 2) }, async () => false);
+            const { client, calls } = campaignSocket({ current: tokenExpiringIn(ownerID, 2) }, async () => false);
             client.connect();
             await until(() => inCampaignRoom(client));
 
             await nextDisconnect(client);
             await until(() => calls.signedOut > 0);
 
-            expect(calls).toEqual({ refresh: 1, signedOut: 1 });
+            expect(calls).toEqual({ refresh: 1, signedOut: 1, notInCampaign: 0 });
             expect(client.connected).toBe(false);
         });
     });
@@ -141,39 +149,38 @@ describe('the game client', () => {
     describe('when a connect is refused with invalid_token', () => {
         it("refreshes, connects with the refreshed token and joins its Campaign's room", async () => {
             const token = { current: tokenExpiringIn(ownerID, -1) };
-            const { client, calls } = gameSocket(token, async () => { token.current = tokenExpiringIn(ownerID, 600); return true; });
+            const { client, calls } = campaignSocket(token, async () => { token.current = tokenExpiringIn(ownerID, 600); return true; });
 
             client.connect();
             await until(() => inCampaignRoom(client));
 
-            expect(calls).toEqual({ refresh: 1, signedOut: 0 });
+            expect(calls).toEqual({ refresh: 1, signedOut: 0, notInCampaign: 0 });
         });
 
         it('refreshes only once, then signs out, if the refreshed token is refused too', async () => {
-            const { client, calls } = gameSocket({ current: 'not-a-jwt' }, async () => true);
+            const { client, calls } = campaignSocket({ current: 'not-a-jwt' }, async () => true);
 
             client.connect();
             await until(() => calls.signedOut > 0);
             await settle();
 
-            expect(calls).toEqual({ refresh: 1, signedOut: 1 });
+            expect(calls).toEqual({ refresh: 1, signedOut: 1, notInCampaign: 0 });
             expect(client.connected).toBe(false);
         });
 
         it('signs out if the refresh fails', async () => {
-            const { client, calls } = gameSocket({ current: 'not-a-jwt' }, async () => false);
+            const { client, calls } = campaignSocket({ current: 'not-a-jwt' }, async () => false);
 
             client.connect();
             await until(() => calls.signedOut > 0);
 
-            expect(calls).toEqual({ refresh: 1, signedOut: 1 });
+            expect(calls).toEqual({ refresh: 1, signedOut: 1, notInCampaign: 0 });
             expect(client.connected).toBe(false);
         });
     });
 
     it('neither refreshes nor reconnects when its Session ends', async () => {
-        const sessionID = new ObjectId();
-        const { client, calls } = gameSocket({ current: tokenExpiringIn(ownerID, 600, sessionID) }, async () => true);
+        const { client, calls } = campaignSocket({ current: tokenExpiringIn(ownerID, 600) }, async () => true);
         client.connect();
         await until(() => inCampaignRoom(client));
 
@@ -181,7 +188,112 @@ describe('the game client', () => {
         await nextDisconnect(client);
         await settle();
 
-        expect(calls).toEqual({ refresh: 0, signedOut: 0 });
+        expect(calls).toEqual({ refresh: 0, signedOut: 0, notInCampaign: 0 });
         expect(client.connected).toBe(false);
+    });
+
+    describe('when a connect is refused with password_change_required', () => {
+        it("connects and joins its Campaign's room once the forced Password Change is done", async () => {
+            const token = { current: signAccessToken({ _id: ownerID, username: 'owner', mustChangePassword: true }, sessionID) };
+            const { client, calls, game } = campaignSocket(token, async () => true);
+            const refused = new Promise(resolve => client.once('connect_error', resolve));
+            client.connect();
+            await refused;
+
+            // as after ChangePassword: a clean token from the refresh, then the flag cleared
+            token.current = tokenExpiringIn(ownerID, 600);
+            game.passwordChanged();
+            await until(() => inCampaignRoom(client));
+
+            expect(calls).toEqual({ refresh: 0, signedOut: 0, notInCampaign: 0 });
+        });
+
+        it("does nothing on a Password Change when it was never refused for one", async () => {
+            const { client, game } = campaignSocket({ current: tokenExpiringIn(ownerID, 600) }, async () => true);
+            client.connect();
+            await until(() => inCampaignRoom(client));
+            const reconnects = jest.fn();
+            client.on('connect', reconnects);
+
+            game.passwordChanged();
+            await settle();
+
+            expect(reconnects).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('once the Campaign is left', () => {
+        // connected, and in the room; the client is left with one listener to see whether it ever connects again
+        const inRoom = async (refresh: () => Promise<boolean> = async () => true, seconds = 600) => {
+            const token = { current: tokenExpiringIn(ownerID, seconds) };
+            const socket = campaignSocket(token, refresh);
+            socket.client.connect();
+            await until(() => inCampaignRoom(socket.client));
+            const reconnects = jest.fn();
+            socket.client.on('connect', reconnects);
+            return { ...socket, token, reconnects };
+        };
+
+        it('disconnects when the Campaign screen closes it', async () => {
+            const { client, game } = await inRoom();
+
+            game.close();
+            await settle();
+
+            expect(client.connected).toBe(false);
+            expect(await io.fetchSockets()).toHaveLength(0);
+        });
+
+        it('does not connect when the Campaign screen is closed before it connects', async () => {
+            const { client, game } = campaignSocket({ current: tokenExpiringIn(ownerID, 600) }, async () => true);
+
+            game.close();
+            game.connect();
+            await settle();
+
+            expect(client.connected).toBe(false);
+        });
+
+        it('does not reconnect when it is closed while refreshing an expired token', async () => {
+            let finishRefresh = (_: boolean) => {};
+            const { client, calls, game, token, reconnects } = await inRoom(() => new Promise(resolve => { finishRefresh = resolve; }), 2);
+            await nextDisconnect(client);
+            await until(() => calls.refresh > 0);
+
+            game.close();
+            token.current = tokenExpiringIn(ownerID, 600);
+            finishRefresh(true);
+            await settle();
+
+            expect(reconnects).not.toHaveBeenCalled();
+            expect(client.connected).toBe(false);
+        });
+
+        it.each<[string, (campaignID: string) => void]>([
+            ['the Campaign is deleted', campaignID => announceCampaignRemoval({ kind: 'campaign-deleted', campaignID })],
+            ['the Player is kicked', campaignID => announceCampaignRemoval({ kind: 'player-kicked', campaignID, playerID: ownerID.toString() })],
+        ])('leaves the Campaign screen and disconnects for good when %s', async (_, remove) => {
+            // a kick names the Player; here the one connected stands in for them
+            await (await getCollection('campaigns'))!.updateOne({ _id: new ObjectId(campaignID) }, { $set: { players: [{ playerID: ownerID }] } });
+            const { client, calls, reconnects } = await inRoom();
+
+            remove(campaignID);
+            await until(() => calls.notInCampaign > 0);
+            await settle();
+
+            expect(client.connected).toBe(false);
+            expect(reconnects).not.toHaveBeenCalled();
+            expect(calls).toEqual({ refresh: 0, signedOut: 0, notInCampaign: 1 });
+        });
+
+        it("leaves the Campaign screen and disconnects when the server refuses the join", async () => {
+            const { client, calls } = campaignSocket({ current: tokenExpiringIn(new ObjectId(), 600) }, async () => true);
+
+            client.connect();
+            await until(() => calls.notInCampaign > 0);
+            await settle();
+
+            expect(client.connected).toBe(false);
+        });
     });
 });

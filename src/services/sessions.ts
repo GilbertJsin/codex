@@ -97,3 +97,10 @@ export const revokeAllForUser = async (userId: ObjectId, exceptSessionId?: Objec
     await sessions.deleteMany({ _id: { $in: ids } });
     announceSessionsEnded(ids.map(id => id.toString()));
 };
+
+// Whether the Session an access token names (its sid) still exists: not signed out, revoked or expired.
+export const sessionExists = async (sessionId: string): Promise<boolean> => {
+    if (!ObjectId.isValid(sessionId)) return false;
+    const sessions = await sessionsCollection();
+    return (await sessions.countDocuments({ _id: new ObjectId(sessionId), expiresAt: { $gt: new Date() } }, { limit: 1 })) > 0;
+};

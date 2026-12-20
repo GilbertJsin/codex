@@ -1,6 +1,6 @@
 import express from 'express';
 import { createServer, Server as HttpServer } from 'http';
-import { ObjectId } from 'mongodb';
+import { Collection, ObjectId } from 'mongodb';
 import { AddressInfo } from 'net';
 import { Server } from 'socket.io';
 import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
@@ -8,7 +8,7 @@ import request from 'supertest';
 import { getCollection } from '../src/db/Mongo';
 import ownerRoutes from '../src/routes/OwnerRoutes';
 import { setUpSockets } from '../src/sockets';
-import { buildApp, makeToken, useTestDB } from './helpers';
+import { buildApp, makeSocketToken, makeToken, useTestDB } from './helpers';
 
 useTestDB();
 
@@ -54,16 +54,33 @@ beforeEach(async () => {
 
 const ownerToken = () => makeToken(ownerID, 'owner');
 
-// A game connection for the User, connected and in the given Campaign's room.
-const inRoom = async (userID: ObjectId, roomID: string) => {
-    const client = connectClient(url, { transports: ['websocket'], forceNew: true, auth: { token: makeToken(userID, `user-${userID}`) } });
+// A connection for the User, connected but in no Campaign's room yet.
+const connected = async (userID: ObjectId) => {
+    const client = connectClient(url, { transports: ['websocket'], forceNew: true, auth: { token: await makeSocketToken(userID, `user-${userID}`) } });
     clients.push(client);
     await new Promise<void>((resolve, reject) => {
         client.once('connect', resolve);
         client.once('connect_error', reject);
     });
+    return client;
+};
+
+// A connection for the User, connected and in the given Campaign's room.
+const inRoom = async (userID: ObjectId, roomID: string) => {
+    const client = await connected(userID);
     expect(await join(client, roomID)).toEqual({ ok: true });
     return client;
+};
+
+// Runs `during` as soon as the next database read has its answer, before the reader gets it:
+// whatever `during` changes lands while the reader goes on with what it read.
+const whileNextReadIsInFlight = (during: () => Promise<unknown>) => {
+    const findOne = Collection.prototype.findOne;
+    jest.spyOn(Collection.prototype, 'findOne').mockImplementationOnce(async function (this: Collection, ...args: any[]) {
+        const answer = await (<any> findOne).apply(this, args);
+        await during();
+        return answer;
+    });
 };
 
 const join = (client: ClientSocket, roomID: string) => client.timeout(2000).emitWithAck('join-room', { roomID });
@@ -107,7 +124,7 @@ describe("kicking a Player removes their sockets from the Campaign's room", () =
         expect(tab1.connected).toBe(true);
     });
 
-    it("leaves the Owner, the other Players and the Player's other Campaigns alone", async () => {
+    it("leaves the Campaign Owner, the other Players and the Player's other Campaigns alone", async () => {
         const owner = await inRoom(ownerID, campaignID);
         const otherPlayer = await inRoom(otherPlayerID, campaignID);
         const kickedInOtherCampaign = await inRoom(playerID, otherCampaignID);
@@ -146,12 +163,60 @@ describe("kicking a Player removes their sockets from the Campaign's room", () =
     });
 });
 
+describe("a kick whose sockets can't be looked up", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it("still kicks the Player, and leaves no unhandled rejection behind", async () => {
+        const unhandled = jest.fn();
+        process.on('unhandledRejection', unhandled);
+        try {
+            jest.spyOn(io, 'in').mockReturnValueOnce(<any> { fetchSockets: () => Promise.reject(new Error('adapter unavailable')) });
+
+            const res = await request(app).post('/api/kick-player')
+                .set('Authorization', `Bearer ${ownerToken()}`)
+                .send({ campaignID, playerID: playerID.toString() });
+            await settle();
+
+            expect(res.status).toBe(200);
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off('unhandledRejection', unhandled);
+        }
+    });
+});
+
+describe("a removal that lands while a socket is joining", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it("leaves a Player kicked during their join out of the room, and refuses the join", async () => {
+        const player = await connected(playerID);
+        whileNextReadIsInFlight(() => request(app).post('/api/kick-player')
+            .set('Authorization', `Bearer ${ownerToken()}`)
+            .send({ campaignID, playerID: playerID.toString() }));
+
+        expect(await join(player, campaignID)).toEqual({ ok: false, code: 'not_in_campaign' });
+        await settle();
+        expect(await roomsOf(player)).not.toContain(campaignID);
+    });
+
+    it("leaves a socket out of the room of a Campaign deleted during its join, and refuses the join", async () => {
+        const owner = await connected(ownerID);
+        whileNextReadIsInFlight(() => request(app).post('/api/delete-campaign')
+            .set('Authorization', `Bearer ${ownerToken()}`)
+            .send({ campaignID }));
+
+        expect(await join(owner, campaignID)).toEqual({ ok: false, code: 'not_in_campaign' });
+        await settle();
+        expect(await roomsOf(owner)).not.toContain(campaignID);
+    });
+});
+
 describe("deleting a Campaign removes every socket from its room", () => {
     const deleteCampaign = (id = campaignID) => request(app).post('/api/delete-campaign')
         .set('Authorization', `Bearer ${ownerToken()}`)
         .send({ campaignID: id });
 
-    it("sends campaign-deleted to the Owner and every Player in the room, and takes them all out of it", async () => {
+    it("sends campaign-deleted to the Campaign Owner and every Player in the room, and takes them all out of it", async () => {
         const owner = await inRoom(ownerID, campaignID);
         const player = await inRoom(playerID, campaignID);
         const otherPlayer = await inRoom(otherPlayerID, campaignID);

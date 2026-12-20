@@ -46,7 +46,7 @@ const signIn = async (username = 'player') => {
     return { accessToken: <string> res.body.accessToken, cookie };
 };
 
-// A game connection for a signed-in Session, connected and ready. Reconnection is on, as in the client.
+// A socket for a signed-in Session, connected and ready. Reconnection is on, as in the client.
 const connect = async (accessToken: string) => {
     const client = connectClient(url, { transports: ['websocket'], forceNew: true, auth: { token: accessToken } });
     clients.push(client);
@@ -132,6 +132,13 @@ describe('ending a Session disconnects its sockets', () => {
         expect(res.status).toBe(204);
 
         expect(await disconnected).toEqual(['io server disconnect', 'io server disconnect']);
+    });
+
+    it("refuses that Session's access token with invalid_token if it connects again after signing out", async () => {
+        const laptop = await signIn();
+        await request(app).post('/api/auth/signout').set('Cookie', laptop.cookie);
+
+        await expect(connect(laptop.accessToken)).rejects.toMatchObject({ data: { code: 'invalid_token' } });
     });
 
     it('the client does not try to reconnect after its Session ends', async () => {

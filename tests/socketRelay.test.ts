@@ -6,7 +6,7 @@ import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
 import { setUpSockets } from '../src/sockets';
 import { getCollection } from '../src/db/Mongo';
 import MESSAGE_MODES from '../src/enum/MESSAGE_MODES';
-import { makeToken, useTestDB } from './helpers';
+import { makeSocketToken, useTestDB } from './helpers';
 
 useTestDB();
 
@@ -46,7 +46,7 @@ beforeEach(async () => {
         players: [{ playerID }, { playerID: otherPlayerID }], npcs: [], monsters: [],
     });
     campaignID = insertedId.toString();
-    // the Player is in another Campaign too, which the Owner of the first one is not part of
+    // the Player is in another Campaign too, which the Campaign Owner of the first one is not part of
     const other = await campaigns.insertOne({
         name: 'Hot Springs Island', system: 'cairn', owner: otherPlayerID,
         players: [{ playerID }], npcs: [], monsters: [],
@@ -60,7 +60,7 @@ const usernames = new Map([[ownerID, 'owner'], [playerID, 'player'], [otherPlaye
 const connected = async (userID: ObjectId) => {
     const client = connectClient(url, {
         transports: ['websocket'], reconnection: false, forceNew: true,
-        auth: { token: makeToken(userID, usernames.get(userID) ?? `user-${userID}`) },
+        auth: { token: await makeSocketToken(userID, usernames.get(userID) ?? `user-${userID}`) },
     });
     clients.push(client);
     await new Promise<void>((resolve, reject) => {
@@ -116,7 +116,7 @@ describe('chat-message', () => {
     it("is dropped when it names a Campaign whose room the sender has not joined", async () => {
         const owner = await joined(ownerID);
         const ownerGot = received(owner, 'chat-message');
-        // a member of the Campaign who has not joined its room, and a member of another Campaign
+        // a Player of the Campaign who has not joined its room, and a Player of another Campaign
         const notJoined = await connected(otherPlayerID);
         const elsewhere = await joined(playerID, otherCampaignID);
 
@@ -185,6 +185,93 @@ describe('chat-message', () => {
     });
 });
 
+describe('chat-message contents', () => {
+    it("drops a roll result the sender made up for a message that rolls nothing", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGets = next(owner, 'chat-message');
+
+        player.emit('chat-message', message({ messageText: 'nat 20!', rollResult: { notation: 'd20', total: 20, splitRolls: [] } }));
+
+        expect(await ownerGets).not.toHaveProperty('rollResult');
+    });
+
+    it("rolls the dice itself, whatever roll result the sender claims", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGets = next(owner, 'chat-message');
+
+        player.emit('chat-message', message({ messageText: '/r 1d1', rollResult: { notation: '1d1', total: 20, splitRolls: [] } }));
+
+        expect((await ownerGets).rollResult).toMatchObject({ notation: '1d1', total: 1 });
+    });
+
+    it("drops language data the sender made up for a message that is not in a language", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGets = next(owner, 'chat-message');
+
+        player.emit('chat-message', message({ messageText: 'Mellon', langData: { name: 'elvish', originalMessage: 'I am the king' } }));
+
+        expect(await ownerGets).not.toHaveProperty('langData');
+    });
+
+    describe("the character a skill check names", () => {
+        let playersCharacterID: ObjectId;
+
+        beforeEach(async () => {
+            const characters = (await getCollection('characters'))!;
+            await characters.deleteMany({});
+            playersCharacterID = (await characters.insertOne({ name: 'Bramble Underhill', playerID })).insertedId;
+            const otherCharacterID = (await characters.insertOne({ name: 'Wick', playerID: otherPlayerID })).insertedId;
+            await (await getCollection('campaigns'))!.updateOne({ _id: new ObjectId(campaignID) }, { $set: {
+                players: [{ playerID, characterID: playersCharacterID }, { playerID: otherPlayerID, characterID: otherCharacterID }],
+            } });
+        });
+
+        const skillCheck = (characterName: string) => message({
+            messageText: '/r d20+2',
+            skillCheckInfo: { characterName, skillName: 'stealth', entityID: '', flag: '', diceAccent: 'roll-over', target: 0 },
+        });
+
+        it.each([
+            ["their own character's name", 'Bramble Underhill'],
+            ["their own character's first name", 'Bramble'],
+        ])("is kept when a Player sends %s", async (_, characterName) => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const ownerGets = next(owner, 'chat-message');
+
+            player.emit('chat-message', skillCheck(characterName));
+
+            expect((await ownerGets).skillCheckInfo).toMatchObject({ characterName, skillName: 'stealth' });
+        });
+
+        it.each([
+            ["another Player's character", 'Wick'],
+            ['a character that is not theirs', 'Strahd'],
+        ])("is left out when a Player names %s", async (_, characterName) => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const ownerGets = next(owner, 'chat-message');
+
+            player.emit('chat-message', skillCheck(characterName));
+
+            expect((await ownerGets).skillCheckInfo).toMatchObject({ characterName: '', skillName: 'stealth' });
+        });
+
+        it("is kept whatever it is when the Campaign Owner sends it, for their NPCs and monsters", async () => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const playerGets = next(player, 'chat-message');
+
+            owner.emit('chat-message', skillCheck('Strahd'));
+
+            expect((await playerGets).skillCheckInfo).toMatchObject({ characterName: 'Strahd' });
+        });
+    });
+});
+
 describe('change-character', () => {
     const character = { _id: new ObjectId().toString(), name: 'Bramble', playerID: playerID.toString() };
 
@@ -217,6 +304,18 @@ describe('change-character', () => {
 
         expect(await ownerGets).toEqual(character);
         await settle();
+        expect(othersGot).toEqual([[], []]);
+    });
+
+    it("is dropped when a Player addresses another Player: Players address only the Campaign Owner", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const otherPlayer = await joined(otherPlayerID);
+        const othersGot = [owner, otherPlayer].map(client => received(client, 'change-character'));
+
+        player.emit('change-character', { roomID: campaignID, to: { playerID: otherPlayerID.toString() }, character });
+        await settle();
+
         expect(othersGot).toEqual([[], []]);
     });
 
@@ -277,6 +376,22 @@ describe('delete-character', () => {
         const arrivals = [owner, player].map(client => new Promise(resolve => client.once('delete-character', (...args) => resolve(args))));
 
         owner.emit('delete-character', { roomID: campaignID, playerID: playerID.toString(), characterID, isNPC: false });
+
+        for (const arrival of arrivals) {
+            expect(await arrival).toEqual([characterID, false]);
+        }
+        await settle();
+        expect(otherPlayerGot).toEqual([]);
+    });
+
+    it("reaches only the Campaign Owner and the sender when a Player names another Player", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const otherPlayer = await joined(otherPlayerID);
+        const otherPlayerGot = received(otherPlayer, 'delete-character');
+        const arrivals = [owner, player].map(client => new Promise(resolve => client.once('delete-character', (...args) => resolve(args))));
+
+        player.emit('delete-character', { roomID: campaignID, playerID: otherPlayerID.toString(), characterID, isNPC: false });
 
         for (const arrival of arrivals) {
             expect(await arrival).toEqual([characterID, false]);

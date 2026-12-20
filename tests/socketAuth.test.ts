@@ -8,7 +8,7 @@ import { sessionRoom, setUpSockets, userRoom } from '../src/sockets';
 import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
 import { getCollection } from '../src/db/Mongo';
-import { makeToken, useTestDB } from './helpers';
+import { insertSession, makeSocketToken, makeToken, useTestDB } from './helpers';
 
 useTestDB();
 
@@ -61,6 +61,11 @@ const userID = new ObjectId();
 const sessionID = new ObjectId();
 const validToken = () => makeToken(userID, 'EvasiveJsin', sessionID);
 
+// the Session the valid token was issued to; each test starts with an empty sessions collection
+beforeEach(async () => {
+    await insertSession(userID, sessionID);
+});
+
 describe('socket authentication', () => {
     it('accepts a valid access token in the handshake auth and keeps its User on socket.data', async () => {
         const client = connect({ auth: { token: validToken() } });
@@ -88,6 +93,14 @@ describe('socket authentication', () => {
         expect(await io.fetchSockets()).toHaveLength(0);
     });
 
+    it.each<[string, () => string]>([
+        ['has ended (signed out, or revoked by a password change or reset)', () => makeToken(userID, 'EvasiveJsin', new ObjectId())],
+        ['is not a Session id at all', () => signedWith({ ...claims(), sid: 'not-an-object-id' })],
+    ])('refuses a token whose Session %s with invalid_token', async (_, token) => {
+        expect(await refusalCode(connect({ auth: { token: token() } }))).toBe('invalid_token');
+        expect(await io.fetchSockets()).toHaveLength(0);
+    });
+
     it('refuses a User who holds a Temporary Password with password_change_required', async () => {
         const token = signAccessToken({ _id: userID, username: 'EvasiveJsin', mustChangePassword: true }, sessionID);
 
@@ -102,8 +115,8 @@ describe('socket rooms', () => {
     it("puts each socket in its User's room and its Session's room", async () => {
         const otherSessionID = new ObjectId();
         const laptop = connect({ auth: { token: validToken() } });
-        const phone = connect({ auth: { token: makeToken(userID, 'EvasiveJsin', otherSessionID) } });
-        const someoneElse = connect({ auth: { token: makeToken(new ObjectId(), 'someone-else') } });
+        const phone = connect({ auth: { token: await makeSocketToken(userID, 'EvasiveJsin', otherSessionID) } });
+        const someoneElse = connect({ auth: { token: await makeSocketToken(new ObjectId(), 'someone-else') } });
         await Promise.all([laptop, phone, someoneElse].map(outcome));
 
         expect(await idsIn(userRoom(userID))).toEqual([laptop.id, phone.id].sort());
@@ -128,7 +141,7 @@ describe('joining a Campaign room', () => {
     });
 
     const connected = async (_id: ObjectId) => {
-        const client = connect({ auth: { token: makeToken(_id, `user-${_id}`) } });
+        const client = connect({ auth: { token: await makeSocketToken(_id, `user-${_id}`) } });
         expect(await outcome(client)).toEqual({ connected: true });
         return client;
     };
@@ -145,7 +158,7 @@ describe('joining a Campaign room', () => {
         expect(await roomsOf(owner)).toContain(campaignID);
     });
 
-    it("refuses a User who is neither the Owner nor a Player with not_in_campaign, and leaves them connected", async () => {
+    it("refuses a User who is neither the Campaign Owner nor a Player with not_in_campaign, and leaves them connected", async () => {
         const stranger = await connected(new ObjectId());
 
         expect(await join(stranger, { roomID: campaignID })).toEqual({ ok: false, code: 'not_in_campaign' });
