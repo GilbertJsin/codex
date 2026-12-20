@@ -37,7 +37,7 @@ _Avoid_: Game, room
 ## Access
 
 **Session**:
-One signed-in device for a **User**. A **User** can hold several at once.
+One signed-in device for a **User**, covering both Codex and **Torchlit** on that device. A **User** can hold several at once. Signing out of either app ends it, and so signs the **User** out of both apps on that device.
 _Avoid_: Login, device
 
 **Password Change**:
@@ -57,3 +57,7 @@ _Avoid_: One-time password, reset code
 **Torchlit**:
 The map and fog-of-war app used alongside Codex at the table. It trusts Codex to say who a **User** is, but can never sign anyone in by itself.
 _Avoid_: Map app, VTT
+
+**Torchlit Sign-in**:
+A **User** signing in to **Torchlit** by being sent to Codex and back. It joins the device's existing **Session**, or the **User** signs in to Codex first if there is none. Passwords are only ever typed into Codex.
+_Avoid_: SSO, OAuth login
