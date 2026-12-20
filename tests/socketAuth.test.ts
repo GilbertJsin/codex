@@ -7,7 +7,10 @@ import { io as connectClient, ManagerOptions, Socket as ClientSocket, SocketOpti
 import { sessionRoom, setUpSockets, userRoom } from '../src/sockets';
 import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
-import { makeToken } from './helpers';
+import { getCollection } from '../src/db/Mongo';
+import { makeToken, useTestDB } from './helpers';
+
+useTestDB();
 
 let httpServer: HttpServer;
 let io: Server;
@@ -106,5 +109,115 @@ describe('socket rooms', () => {
         expect(await idsIn(userRoom(userID))).toEqual([laptop.id, phone.id].sort());
         expect(await idsIn(sessionRoom(sessionID.toString()))).toEqual([laptop.id]);
         expect(await idsIn(sessionRoom(otherSessionID.toString()))).toEqual([phone.id]);
+    });
+});
+
+describe('joining a Campaign room', () => {
+    const ownerID = new ObjectId();
+    const playerID = new ObjectId();
+    let campaignID: string;
+
+    beforeEach(async () => {
+        const campaigns = (await getCollection('campaigns'))!;
+        await campaigns.deleteMany({});
+        const { insertedId } = await campaigns.insertOne({
+            name: 'Barrowmaze', system: 'cairn', owner: ownerID,
+            players: [{ playerID }], npcs: [], monsters: [],
+        });
+        campaignID = insertedId.toString();
+    });
+
+    const connected = async (_id: ObjectId) => {
+        const client = connect({ auth: { token: makeToken(_id, `user-${_id}`) } });
+        expect(await outcome(client)).toEqual({ connected: true });
+        return client;
+    };
+
+    const join = (client: ClientSocket, data: object) =>
+        client.timeout(5000).emitWithAck('join-room', data);
+
+    const roomsOf = async (client: ClientSocket) => [...(await serverSocketFor(client)).rooms];
+
+    it("lets the Campaign Owner join their Campaign's room", async () => {
+        const owner = await connected(ownerID);
+
+        expect(await join(owner, { roomID: campaignID })).toEqual({ ok: true });
+        expect(await roomsOf(owner)).toContain(campaignID);
+    });
+
+    it("refuses a User who is neither the Owner nor a Player with not_in_campaign, and leaves them connected", async () => {
+        const stranger = await connected(new ObjectId());
+
+        expect(await join(stranger, { roomID: campaignID })).toEqual({ ok: false, code: 'not_in_campaign' });
+        expect(await roomsOf(stranger)).not.toContain(campaignID);
+        expect(stranger.connected).toBe(true);
+    });
+
+    it("lets one of the Campaign's Players join its room", async () => {
+        const player = await connected(playerID);
+
+        expect(await join(player, { roomID: campaignID })).toEqual({ ok: true });
+        expect(await roomsOf(player)).toContain(campaignID);
+    });
+
+    it.each<[string, () => object]>([
+        ['an unknown Campaign id', () => ({ roomID: new ObjectId().toString() })],
+        ['a malformed Campaign id', () => ({ roomID: 'not-an-object-id' })],
+        ['a Campaign id that is not a string', () => ({ roomID: { $ne: null } })],
+        ['no Campaign id', () => ({})],
+    ])('refuses %s with not_in_campaign, and leaves the socket connected', async (_, data) => {
+        const owner = await connected(ownerID);
+
+        expect(await join(owner, data())).toEqual({ ok: false, code: 'not_in_campaign' });
+        expect(await roomsOf(owner)).toEqual([owner.id, userRoom(ownerID), expect.stringMatching(/^session:/)]);
+        expect(owner.connected).toBe(true);
+    });
+
+    it("announces the joining User from their token, not the payload, with isOwner worked out on the server", async () => {
+        const owner = await connected(ownerID);
+        await join(owner, { roomID: campaignID });
+        const player = await connected(playerID);
+        const announced = new Promise(resolve => owner.once('user-joined-room', resolve));
+
+        await join(player, { roomID: campaignID, userID: ownerID.toString(), isOwner: true });
+
+        expect(await announced).toEqual({ userID: playerID.toString(), socketID: player.id, isOwner: false });
+    });
+
+    it("announces the Owner's join as isOwner to the Players already in the room", async () => {
+        const player = await connected(playerID);
+        await join(player, { roomID: campaignID });
+        const owner = await connected(ownerID);
+        const announced = new Promise(resolve => player.once('user-joined-room', resolve));
+
+        await join(owner, { roomID: campaignID });
+
+        expect(await announced).toEqual({ userID: ownerID.toString(), socketID: owner.id, isOwner: true });
+    });
+
+    it('does not announce a refused join to the room', async () => {
+        const owner = await connected(ownerID);
+        await join(owner, { roomID: campaignID });
+        const announced: { userID: string }[] = [];
+        owner.on('user-joined-room', joined => announced.push(joined));
+
+        const stranger = await connected(new ObjectId());
+        await join(stranger, { roomID: campaignID, userID: playerID.toString() });
+        // the Player's join is announced after the stranger's would have been
+        const player = await connected(playerID);
+        const playerAnnounced = new Promise(resolve => owner.once('user-joined-room', resolve));
+        await join(player, { roomID: campaignID });
+        await playerAnnounced;
+
+        expect(announced.map(joined => joined.userID)).toEqual([playerID.toString()]);
+    });
+
+    it('stays connected when join-room is sent without an acknowledgement callback', async () => {
+        const stranger = await connected(new ObjectId());
+
+        stranger.emit('join-room', { roomID: campaignID });
+
+        expect(await join(stranger, { roomID: campaignID })).toEqual({ ok: false, code: 'not_in_campaign' });
+        expect(stranger.connected).toBe(true);
     });
 });

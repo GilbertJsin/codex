@@ -5,7 +5,8 @@ import { Collection, Document, ObjectId, WithId } from "mongodb";
 import Campaign from "../../interfaces/Campaign";
 import { DateTime } from "luxon";
 import MessageData from "../../interfaces/MessageData";
-import JoinRoomEmit from "../../interfaces/emits/JoinRoomEmit";
+import JoinRoomEmit, { JoinRoomAck } from "../../interfaces/emits/JoinRoomEmit";
+import type { SocketUser } from "../../sockets";
 import ChangeCharacterEmit from "../../interfaces/emits/ChangeCharacterEmit";
 import AddCharacterEmit from "../../interfaces/emits/AddCharacterEmit";
 import DeleteCharacterEmit from "../../interfaces/emits/DeleteCharacterEmit";
@@ -29,11 +30,18 @@ export default class SocketsController {
         this.langModule = new LangModule();
     }
 
-    private async getOwnerID(gameID: string) {
+    // The Campaign's Owner and Players, by User id; null if there is no such Campaign.
+    private async getMembers(campaignID: unknown) {
+        if (typeof campaignID !== 'string' || !ObjectId.isValid(campaignID)) {
+            return null;
+        }
         const campaignsCollection = <Collection<Document>> await getCollection('campaigns');
-        const campaignInfo = <Campaign> await campaignsCollection.findOne({ _id: new ObjectId(gameID) });
-        
-        return campaignInfo.owner.toString();
+        const campaign = <Campaign | null> await campaignsCollection.findOne({ _id: new ObjectId(campaignID) });
+        if (!campaign) {
+            return null;
+        }
+
+        return { campaignID, ownerID: campaign.owner.toString(), playerIDs: campaign.players.map(player => player.playerID.toString()) };
     }
 
     public async changeCharacter(_: Socket, data: ChangeCharacterEmit) {
@@ -54,13 +62,23 @@ export default class SocketsController {
      * Also the users (again, if they are active) can get owner's socket id
      * Pretty much puts keeping track of sockets onto individual clients, so the server can chill
      */
-    public async joinRoom(socket: Socket, data: JoinRoomEmit) {
-        const ownerID = await this.getOwnerID(data.roomID);
+    public async joinRoom(socket: Socket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
+        const userID = (<SocketUser> socket.data.user)._id.toString();
+        const members = await this.getMembers(data?.roomID);
+        const isOwner = userID === members?.ownerID;
 
-        logger.info({ userID: data.userID, roomID: data.roomID }, `user '${data.userID}' joined socket room '${data.roomID} succesfully'`);
+        // checked only here: later events trust the socket's membership of the room
+        if (!members || (!isOwner && !members.playerIDs.includes(userID))) {
+            logger.info({ userID, roomID: data?.roomID }, `user '${userID}' refused socket room: not in the campaign`);
+            return ack({ ok: false, code: 'not_in_campaign' });
+        }
+        const roomID = members.campaignID;
 
-        this.io.to(data.roomID).emit('user-joined-room', { userID: data.userID, socketID: socket.id, isOwner: data.userID === ownerID});
-        socket.join(data.roomID);
+        logger.info({ userID, roomID }, `user '${userID}' joined socket room '${roomID}' successfully`);
+
+        this.io.to(roomID).emit('user-joined-room', { userID, socketID: socket.id, isOwner });
+        socket.join(roomID);
+        ack({ ok: true });
     }
 
     public async ackUserJoin(_: Socket, data: ACKUserJoinEmit) {

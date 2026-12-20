@@ -3,7 +3,7 @@
     import io from 'socket.io-client';
     import { get } from 'svelte/store';
     import { user, socket, ownerSocketID, userIDPairs, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword } from '../stores';
-    import { createSocketConnectErrorHandler, handshakeAuth } from '../socketAuth';
+    import { createJoinRoomAckHandler, createSocketConnectErrorHandler, handshakeAuth } from '../socketAuth';
     import { push, replace } from "svelte-spa-router";
     import Chat from "../components/Game/Chat/Chat.svelte";
     import GameInfo from "../components/Game/GameInfo.svelte";
@@ -29,7 +29,10 @@
                         
 			user.set(response.data.userInfo);
             $socket.connect();
-            $socket.emit('join-room', { roomID: params.id, userID: $user._id });
+            // the server joins the socket's own User, and sends back not_in_campaign if they aren't the Owner or a Player
+            $socket.emit('join-room', { roomID: params.id }, createJoinRoomAckHandler({
+                onNotInCampaign: () => replace('/'),
+            }));
 			return $user.gameData;
 		}
 		catch (err){

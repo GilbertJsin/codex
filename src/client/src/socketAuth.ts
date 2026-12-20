@@ -16,3 +16,17 @@ export const createSocketConnectErrorHandler = (deps: SocketConnectErrorDeps) =>
         deps.onPasswordChangeRequired();
     }
 };
+
+// The server's answer to 'join-room'. It checks the joining User against the Campaign once, at join.
+export type JoinRoomAck = { ok: true } | { ok: false, code: 'not_in_campaign' };
+
+export interface JoinRoomAckDeps {
+    onNotInCampaign: () => void;
+}
+
+export const createJoinRoomAckHandler = (deps: JoinRoomAckDeps) => (ack: JoinRoomAck) => {
+    // 'in' rather than ok, as the client's tsconfig does not narrow on discriminants
+    if ('code' in ack && ack.code === 'not_in_campaign') {
+        deps.onNotInCampaign();
+    }
+};
