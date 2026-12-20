@@ -6,9 +6,11 @@ function create_volumes(){
     docker volume create node-18
     docker volume create codex-mongo
     docker volume create codex-client
+    docker volume create codex-keys
     docker run --rm -it -v node-18:/node-18 busybox su -s /bin/sh -c "chown $MY_UID:$MY_GID /node-18"
     docker run --rm -it -v codex-mongo:/codex-mongo busybox su -s /bin/sh -c "chown $MY_UID:$MY_GID /codex-mongo"
     docker run --rm -it -v codex-client:/codex-client busybox su -s /bin/sh -c "chown $MY_UID:$MY_GID /codex-client"
+    docker run --rm -it -v codex-keys:/codex-keys busybox su -s /bin/sh -c "chown $MY_UID:$MY_GID /codex-keys && chmod 700 /codex-keys"
 }
 
 function start_docker_compose(){

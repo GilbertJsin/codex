@@ -13,7 +13,8 @@
     "build-prod": "yarn install --frozen-lockfile && yarn build-client && yarn build-server",
     "start-prod": "node dist/",
     "run-prod": "yarn build-prod && yarn start-prod",
-    "test": "jest"
+    "test": "jest",
+    "rotate-keys": "ts-node --transpile-only src/bin/rotateKeys.ts"
   },
   "repository": {
     "type": "git",
@@ -30,7 +31,7 @@
     "@types/bcrypt": "^5.0.0",
     "@types/cookie-parser": "^1.4.2",
     "@types/jest": "29",
-    "@types/jsonwebtoken": "^8.5.8",
+    "@types/jsonwebtoken": "^9",
     "@types/luxon": "^2.3.0",
     "@types/node": "^18.14.2",
     "@types/passport": "^1.0.7",

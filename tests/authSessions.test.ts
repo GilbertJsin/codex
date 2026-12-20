@@ -1,8 +1,7 @@
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { migrateRemoveRefreshToken } from '../src/db/Mongo';
-import { buildApp, insertUser, useTestDB, usersCollection } from './helpers';
+import { buildApp, insertUser, useTestDB, usersCollection, verifyAccessToken } from './helpers';
 
 useTestDB();
 
@@ -38,9 +37,9 @@ describe('session-based auth', () => {
         expect(raw).toMatch(/SameSite=Lax/i);
         expect(raw).toMatch(/Path=\/api\/auth/);
 
-        const decoded = <jwt.JwtPayload> jwt.verify(accessToken, process.env.JWT_SECRET!);
+        const decoded = verifyAccessToken(accessToken);
         expect(decoded.sid).toMatch(/^[0-9a-f]{24}$/);
-        expect(decoded.user.username).toBe('player');
+        expect(decoded.preferred_username).toBe('player');
     });
 
     it('lets two devices refresh independently', async () => {
@@ -89,7 +88,7 @@ describe('session-based auth', () => {
 
         expect(res.status).toBe(200);
         expect(cookieFrom(res)!.header).not.toBe(a.cookie);
-        const decoded = <jwt.JwtPayload> jwt.verify(res.body.accessToken, process.env.JWT_SECRET!);
+        const decoded = verifyAccessToken(res.body.accessToken);
         expect(decoded.sid).toBeDefined();
     });
 
@@ -130,8 +129,8 @@ describe('sign-in username matching', () => {
             .send({ username: 'evasivejsin', password: PASSWORD, salt: '' });
 
         expect(res.status).toBe(200);
-        const decoded = <jwt.JwtPayload> jwt.verify(res.body.accessToken, process.env.JWT_SECRET!);
-        expect(decoded.user.username).toBe('EvasiveJsin');
+        const decoded = verifyAccessToken(res.body.accessToken);
+        expect(decoded.preferred_username).toBe('EvasiveJsin');
     });
 });
 

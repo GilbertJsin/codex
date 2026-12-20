@@ -1,7 +1,11 @@
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
+import { UserJwt } from "../interfaces/UserJwt";
 import logger from "../logger";
+import { ACCESS_TOKEN_AUDIENCE } from "../util/accessToken";
+import { codexIssuer } from "../util/issuer";
+import { SIGNING_ALGORITHM, signingKeys } from "../util/signingKeys";
 
 declare global {
   namespace Express {
@@ -24,21 +28,40 @@ const ALLOWED_WHILE_PASSWORD_CHANGE_REQUIRED = new Set([
 const verifyToken = (req: Request, res: Response, next: NextFunction) => {
   const token = req.headers["authorization"]?.split(' ')[1]; // ! strips the "Bearer" part
 
-  if (! token || ! process.env.JWT_SECRET) {
+  if (! token) {
     return res.status(403).send("A token is required for authentication");
   }
   try {
-    const jwtObj = jwt.verify(token, process.env.JWT_SECRET);
+    // Only RS256, only a key Codex holds (found by kid), only Codex's iss and aud, and no clock tolerance.
+    const kid = jwt.decode(token, { complete: true })?.header.kid;
+    const key = kid ? signingKeys().findByKid(kid) : undefined;
+    if (! key) {
+      throw new Error(kid ? `unknown kid '${kid}'` : 'token has no kid');
+    }
+    const jwtObj = jwt.verify(token, key.publicKey, {
+      algorithms: [SIGNING_ALGORITHM],
+      issuer: codexIssuer(),
+      audience: ACCESS_TOKEN_AUDIENCE,
+      clockTolerance: 0,
+    });
     // don't think this should ever happen but alas types are screaming otherwise
     if (typeof jwtObj === "string") {
       return res.status(401).send("Invalid token"); 
     }
 
-    req.user = Object.assign(jwtObj?.user, {
-      _id: new ObjectId(jwtObj?.user._id),
-      sid: jwtObj?.sid,
-      mustChangePassword: jwtObj?.mustChangePassword === true
-    });
+    const claims = <UserJwt> jwtObj;
+
+    // A token without a usable sub (such as one in the old nested-user shape) names no User.
+    if (typeof claims.sub !== "string" || ! ObjectId.isValid(claims.sub)) {
+      throw new Error('token has no valid sub');
+    }
+
+    req.user = {
+      _id: new ObjectId(claims.sub),
+      username: claims.preferred_username,
+      sid: claims.sid,
+      mustChangePassword: claims.mustChangePassword === true
+    };
   } catch (err) {
     logger.error({ error: err }, `JWT token is invalid`);
     return res.status(401).send("Invalid token");

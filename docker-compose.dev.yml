@@ -11,9 +11,12 @@ services:
         volumes:
             - .:/app
             - node-18:/home/node/.npm
+            - codex-keys:/keys
         working_dir: "/app"
         environment:
             TZ: "Europe/Prague"
+            KEYS_DIR: /keys
+            CODEX_ISSUER: http://localhost:3000
         command: |
             bash -c "
                 sleep 3 &&
@@ -59,4 +62,6 @@ volumes:
     node-18:
         external: true
     codex-mongo:
+        external: true
+    codex-keys:
         external: true
