@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
+import { UserJwt } from "../interfaces/UserJwt";
 import logger from "../logger";
 import { ACCESS_TOKEN_AUDIENCE } from "../util/accessToken";
 import { codexIssuer } from "../util/issuer";
@@ -48,16 +49,18 @@ const verifyToken = (req: Request, res: Response, next: NextFunction) => {
       return res.status(401).send("Invalid token"); 
     }
 
+    const claims = <UserJwt> jwtObj;
+
     // A token without a usable sub (such as one in the old nested-user shape) names no User.
-    if (typeof jwtObj.sub !== "string" || ! ObjectId.isValid(jwtObj.sub)) {
+    if (typeof claims.sub !== "string" || ! ObjectId.isValid(claims.sub)) {
       throw new Error('token has no valid sub');
     }
 
     req.user = {
-      _id: new ObjectId(jwtObj.sub),
-      username: jwtObj.preferred_username,
-      sid: jwtObj.sid,
-      mustChangePassword: jwtObj.mustChangePassword === true
+      _id: new ObjectId(claims.sub),
+      username: claims.preferred_username,
+      sid: claims.sid,
+      mustChangePassword: claims.mustChangePassword === true
     };
   } catch (err) {
     logger.error({ error: err }, `JWT token is invalid`);
