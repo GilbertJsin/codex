@@ -152,4 +152,24 @@ describe('joining a Campaign room', () => {
         expect(await roomsOf(stranger)).not.toContain(campaignID);
         expect(stranger.connected).toBe(true);
     });
+
+    it("lets one of the Campaign's Players join its room", async () => {
+        const player = await connected(playerID);
+
+        expect(await join(player, { roomID: campaignID })).toEqual({ ok: true });
+        expect(await roomsOf(player)).toContain(campaignID);
+    });
+
+    it.each<[string, () => object]>([
+        ['an unknown Campaign id', () => ({ roomID: new ObjectId().toString() })],
+        ['a malformed Campaign id', () => ({ roomID: 'not-an-object-id' })],
+        ['a Campaign id that is not a string', () => ({ roomID: { $ne: null } })],
+        ['no Campaign id', () => ({})],
+    ])('refuses %s with not_in_campaign, and leaves the socket connected', async (_, data) => {
+        const owner = await connected(ownerID);
+
+        expect(await join(owner, data())).toEqual({ ok: false, code: 'not_in_campaign' });
+        expect(await roomsOf(owner)).toEqual([owner.id, userRoom(ownerID), expect.stringMatching(/^session:/)]);
+        expect(owner.connected).toBe(true);
+    });
 });
