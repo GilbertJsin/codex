@@ -7,6 +7,8 @@ import { closeConnection, getCollection, setUpDB } from '../src/db/Mongo';
 import routes from '../src/routes/Routes';
 import adminRoutes from '../src/routes/AdminRoutes';
 import userRoutes from '../src/routes/UserRoutes';
+import { signAccessToken } from '../src/util/accessToken';
+import { signingKeys } from '../src/util/signingKeys';
 
 let mongod: MongoMemoryServer;
 
@@ -44,9 +46,13 @@ export const insertUser = async (username: string, extra: Document = {}) => {
     return insertedId;
 };
 
-// Same payload SignInController signs.
-export const makeToken = (_id: ObjectId, username: string) =>
-    jwt.sign({ user: { _id, username } }, <string>process.env.JWT_SECRET, { expiresIn: '10m' });
+// Signs the way SignInController does, with the keys in the test's KEYS_DIR.
+export const makeToken = (_id: ObjectId, username: string, sessionId: ObjectId = new ObjectId()) =>
+    signAccessToken({ _id, username }, sessionId);
+
+// Verifies an access token the way Torchlit would: RS256 against Codex's current public key.
+export const verifyAccessToken = (token: string) =>
+    <jwt.JwtPayload> jwt.verify(token, signingKeys().current.publicKey, { algorithms: ['RS256'] });
 
 export const buildApp = () => {
     const app = express();

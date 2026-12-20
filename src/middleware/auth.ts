@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
 import logger from "../logger";
+import { SIGNING_ALGORITHM, signingKeys } from "../util/signingKeys";
 
 declare global {
   namespace Express {
@@ -24,11 +25,17 @@ const ALLOWED_WHILE_PASSWORD_CHANGE_REQUIRED = new Set([
 const verifyToken = (req: Request, res: Response, next: NextFunction) => {
   const token = req.headers["authorization"]?.split(' ')[1]; // ! strips the "Bearer" part
 
-  if (! token || ! process.env.JWT_SECRET) {
+  if (! token) {
     return res.status(403).send("A token is required for authentication");
   }
   try {
-    const jwtObj = jwt.verify(token, process.env.JWT_SECRET);
+    // Only RS256, only a key Codex holds (found by kid), and no clock tolerance.
+    const kid = jwt.decode(token, { complete: true })?.header.kid;
+    const key = kid ? signingKeys().findByKid(kid) : undefined;
+    if (! key) {
+      throw new Error(kid ? `unknown kid '${kid}'` : 'token has no kid');
+    }
+    const jwtObj = jwt.verify(token, key.publicKey, { algorithms: [SIGNING_ALGORITHM], clockTolerance: 0 });
     // don't think this should ever happen but alas types are screaming otherwise
     if (typeof jwtObj === "string") {
       return res.status(401).send("Invalid token"); 

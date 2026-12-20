@@ -26,9 +26,9 @@ You will need the following variables in a `.env` file in the repo root:
 ```
 MONGO_INITDB_DATABASE=codex
 MONGO_URL=mongodb://mongo/codex?readPreference=primary
-
-JWT_SECRET='anything can be here for dev' ~ you can also use something like "openssl rand -base64 12"
 ```
+Access tokens are signed with RS256 by a private key kept in `KEYS_DIR` (defaults to `keys` in the working directory, see `docs/adr/0002-asymmetric-access-token-signing.md`). On first start Codex generates `current.pem` there (a 2048-bit RSA private key, PKCS#8, file mode `0600`); the public key is derived from it and never stored. Codex refuses to start if `KEYS_DIR` is not writable. Mount `KEYS_DIR` as a volume so the key survives container rebuilds: with a new key, every access token signed by the old one stops verifying, and anything else that checks Codex's tokens (such as Torchlit) sees a different key. Never commit or share the files in it.
+
 Optional: `ALLOW_SIGNUP` (set to `true` to let people sign up themselves; off by default, so Admins create Users from the admin users screen. While the instance has no Users at all, Sign-up is open anyway and that first User becomes the Admin, see `docs/adr/0001-first-user-becomes-admin.md`), `ADMIN_USER_ID` (the `_id` of the User the startup migration marks as Admin, only while no Admin exists; it never removes the flag from anyone, and other Admins are managed from the admin users screen), `PORT` (server port, defaults to `3000`), `DEV` (if set, the startup log prints a localhost URL), `PINO_LOG_LEVEL` (defaults to `info`) and `COOKIE_SECURE` (set to `true` to add the `Secure` flag to the refresh cookie, so browsers only send it over HTTPS; off by default because the instance is LAN-only over plain HTTP, and the startup log says whether it is on).
 
 ### Docker

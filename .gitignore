@@ -138,6 +138,10 @@ dist
 
 .env
 
+# Access token signing keys (KEYS_DIR default)
+
+/keys
+
 # WSL junk files
 
 **/*Zone.Identifier
