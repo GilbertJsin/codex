@@ -1,13 +1,10 @@
 import bcrypt from 'bcrypt';
 import request from 'supertest';
 import { redeemAuthCode } from '../src/services/authCodes';
-import { buildApp, insertUser, useTestDB, usersCollection, verifyAccessToken } from './helpers';
+import { buildApp, insertUser, useTestDB, usersCollection } from './helpers';
+import { CODE_CHALLENGE, PASSWORD, REDIRECT_URI, secondsLater, signIn } from './torchlitTokens';
 
 useTestDB();
-
-const REDIRECT_URI = 'https://torchlit.test/auth/callback';
-// RFC 7636 appendix B's example challenge.
-const CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCQaoqRp2sEBrcWVLVKlUA6M';
 
 const validParams = (): Record<string, string> => ({
     response_type: 'code',
@@ -110,16 +107,6 @@ describe('GET /api/auth/authorize, for a browser not signed in to Codex', () => 
     });
 });
 
-const PASSWORD = 'hunter22';
-
-// Signs in to Codex on this "device": its refresh cookie, and the Session (sid) it holds.
-const signIn = async () => {
-    const res = await request(buildApp()).post('/api/auth/signin').send({ username: 'player', password: PASSWORD, salt: '' });
-    expect(res.status).toBe(200);
-    const setCookie = (res.headers['set-cookie'] as unknown as string[]).find(c => c.startsWith('_refresh_token='))!;
-    return { cookie: setCookie.split(';')[0], sid: <string> verifyAccessToken(res.body.accessToken).sid };
-};
-
 describe('GET /api/auth/authorize, for a browser signed in to Codex', () => {
     let userId: string;
 
@@ -135,6 +122,14 @@ describe('GET /api/auth/authorize, for a browser signed in to Codex', () => {
         expect(res.status).toBe(302);
         const params = callbackParams(res.headers.location);
         expect(params).toEqual({ code: expect.any(String), state: 'state-123' });
+    });
+
+    it('tells caches not to keep the redirect that carries the code', async () => {
+        const { cookie } = await signIn();
+
+        const res = await authorize(validParams(), cookie);
+
+        expect(res.headers['cache-control']).toBe('no-store');
     });
 
     it('issues a code that joins the existing Session, bound to the PKCE challenge and redirect URI', async () => {
@@ -212,19 +207,6 @@ describe('redeemAuthCode', () => {
         const { cookie } = await signIn();
         const res = await authorize(validParams(), cookie);
         return callbackParams(res.headers.location)!.code;
-    };
-
-    // Runs fn with only the clock (Date) moved forward, so the database driver's own timers keep working.
-    const secondsLater = async <T>(seconds: number, fn: () => Promise<T>): Promise<T> => {
-        const now = Date.now();
-        jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'setInterval', 'clearTimeout',
-            'clearInterval', 'clearImmediate', 'queueMicrotask', 'hrtime', 'performance'] });
-        try {
-            jest.setSystemTime(now + seconds * 1000);
-            return await fn();
-        } finally {
-            jest.useRealTimers();
-        }
     };
 
     it('redeems a code only once', async () => {

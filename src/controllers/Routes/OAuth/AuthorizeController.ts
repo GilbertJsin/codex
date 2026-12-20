@@ -83,6 +83,8 @@ export default class AuthorizeController extends RouteController {
             codeChallenge: code_challenge,
         });
         logger.info({ status: 302 }, `authorize request joined an existing Session, code issued`);
+        // the Location carries the one-time code (RFC 6749 section 10.5)
+        this.res.set('Cache-Control', 'no-store');
         return this.res.redirect(callbackUrl(redirectUri, { code, state: echoedState }));
     }
 }
