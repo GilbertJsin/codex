@@ -163,6 +163,28 @@ describe("kicking a Player removes their sockets from the Campaign's room", () =
     });
 });
 
+describe("a kick whose sockets can't be looked up", () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    it("still kicks the Player, and leaves no unhandled rejection behind", async () => {
+        const unhandled = jest.fn();
+        process.on('unhandledRejection', unhandled);
+        try {
+            jest.spyOn(io, 'in').mockReturnValueOnce(<any> { fetchSockets: () => Promise.reject(new Error('adapter unavailable')) });
+
+            const res = await request(app).post('/api/kick-player')
+                .set('Authorization', `Bearer ${ownerToken()}`)
+                .send({ campaignID, playerID: playerID.toString() });
+            await settle();
+
+            expect(res.status).toBe(200);
+            expect(unhandled).not.toHaveBeenCalled();
+        } finally {
+            process.off('unhandledRejection', unhandled);
+        }
+    });
+});
+
 describe("a removal that lands while a socket is joining", () => {
     afterEach(() => jest.restoreAllMocks());
 
