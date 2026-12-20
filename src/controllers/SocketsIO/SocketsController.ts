@@ -6,7 +6,7 @@ import Campaign from "../../interfaces/Campaign";
 import { DateTime } from "luxon";
 import MessageData from "../../interfaces/MessageData";
 import JoinRoomEmit, { JoinRoomAck } from "../../interfaces/emits/JoinRoomEmit";
-import type { SocketUser } from "../../sockets";
+import { SocketUser, userRoom } from "../../sockets";
 import ChangeCharacterEmit from "../../interfaces/emits/ChangeCharacterEmit";
 import AddCharacterEmit from "../../interfaces/emits/AddCharacterEmit";
 import DeleteCharacterEmit from "../../interfaces/emits/DeleteCharacterEmit";
@@ -42,6 +42,24 @@ export default class SocketsController {
         }
 
         return { campaignID, ownerID: campaign.owner.toString(), playerIDs: campaign.players.map(player => player.playerID.toString()) };
+    }
+
+    // The sockets of these Users that are in the Campaign's room: every Session each of them has open there.
+    private async socketsInRoom(roomID: string, userIDs: string[]) {
+        if (userIDs.length === 0) {
+            return [];
+        }
+        const sockets = await this.io.in(userIDs.map(userRoom)).fetchSockets();
+        return sockets.filter(socket => socket.rooms.has(roomID)).map(socket => socket.id);
+    }
+
+    // The Campaign room the event names, if the sending socket has joined it; events naming any other are dropped.
+    private joinedRoom(socket: Socket, roomID: unknown, event: string) {
+        if (typeof roomID === 'string' && socket.rooms.has(roomID)) {
+            return roomID;
+        }
+        logger.info({ userID: (<SocketUser> socket.data.user)._id, roomID, event }, `dropped '${event}': the socket has not joined that campaign's room`);
+        return null;
     }
 
     public async changeCharacter(_: Socket, data: ChangeCharacterEmit) {
@@ -93,6 +111,14 @@ export default class SocketsController {
      * Checks if message starts with roll command; if it does, rolls the dice; adds timestamp to the message and sends it
      */
     public async handleMessage(senderSocket: Socket, messageData: MessageData) {
+        const roomID = this.joinedRoom(senderSocket, messageData?.gameID, 'chat-message');
+        if (!roomID) {
+            return;
+        }
+        // the sender is whoever the token names; only their settings (how they look in the chat) come from the client
+        const sender = <SocketUser> senderSocket.data.user;
+        messageData.senderInfo = { ...messageData.senderInfo, _id: sender._id.toString(), username: sender.username };
+
         // handle rolling with regex - might want to refactor into some kind of command handler if more commands are needed
         if (/^\/roll\040|^\/r\040/.test(messageData.messageText)) {
             Object.assign(messageData, { rollResult: this.diceHandler.rollDice(messageData.messageText)});
@@ -119,9 +145,18 @@ export default class SocketsController {
 
         Object.assign(messageData, { timestamp: timestamp });
 
-        // sends the message to either the whole room, only back to the sender or as a whisper to the GM
-        const receiverGroup = [messageData.gameID, senderSocket.id, [messageData.ownerSocketID, senderSocket.id]][messageData.messageMode ?? MESSAGE_MODES.PUBLIC];
-        this.io.to(receiverGroup).emit('chat-message', messageData);
+        // sends the message to either the whole room, only back to the sender or as a whisper to the Campaign Owner
+        const senderID = sender._id.toString();
+        const mode = messageData.messageMode ?? MESSAGE_MODES.PUBLIC;
+        if (mode === MESSAGE_MODES.PUBLIC) {
+            this.io.to(roomID).emit('chat-message', messageData);
+            return;
+        }
+        const ownerID = mode === MESSAGE_MODES.GM ? (await this.getMembers(roomID))?.ownerID : undefined;
+        const receivers = await this.socketsInRoom(roomID, [senderID, ...(ownerID ? [ownerID] : [])]);
+        if (receivers.length > 0) {
+            this.io.to(receivers).emit('chat-message', messageData);
+        }
     }
     
 }
