@@ -1,4 +1,5 @@
 import request from 'supertest';
+import jwt from 'jsonwebtoken';
 import { ObjectId } from 'mongodb';
 import * as Mongo from '../src/db/Mongo';
 import logger from '../src/logger';
@@ -16,6 +17,13 @@ describe('GET /api/admin/users', () => {
 
     it('rejects an invalid token', async () => {
         const res = await request(app).get('/api/admin/users').set('Authorization', 'Bearer not-a-jwt');
+        expect(res.status).toBe(401);
+    });
+
+    it('rejects an expired token with 401, so the client knows to refresh', async () => {
+        const id = await insertUser('EvasiveJsin', { isAdmin: true });
+        const expired = jwt.sign({ user: { _id: id, username: 'EvasiveJsin' }, exp: Math.floor(Date.now() / 1000) - 60 }, <string>process.env.JWT_SECRET);
+        const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${expired}`);
         expect(res.status).toBe(401);
     });
 
