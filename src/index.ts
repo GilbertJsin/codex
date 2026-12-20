@@ -7,20 +7,27 @@ import routes from './routes/Routes';
 import userRoutes from './routes/UserRoutes';
 import ownerRoutes from './routes/OwnerRoutes';
 import adminRoutes from './routes/AdminRoutes';
+import oauthRoutes from './routes/OAuthRoutes';
 import cookieParser from 'cookie-parser';
 import logger from './logger';
 import { setUpSockets } from './sockets';
 import { isCookieSecure } from './util/refreshCookie';
 import { codexIssuer } from './util/issuer';
+import { torchlitClient } from './util/torchlitClient';
 import { configuredKeysDir, describeKeys, initSigningKeys } from './util/signingKeys';
 
 dotenv.config();
 
-// Before anything is served: Codex refuses to start without a valid CODEX_ISSUER or a usable KEYS_DIR.
+// Before anything is served: Codex refuses to start without a valid CODEX_ISSUER or a usable KEYS_DIR,
+// or with a partial or invalid Torchlit client configuration.
 try {
     logger.info(`issuing access tokens as ${codexIssuer()}`);
     const keys = initSigningKeys();
     logger.info(`signing access tokens with ${describeKeys({ current: keys.current.kid, previous: keys.previous?.kid })}`);
+    const torchlit = torchlitClient();
+    logger.info(torchlit
+        ? `Torchlit Sign-in is on for client ${torchlit.clientId}, redirecting only to ${torchlit.redirectUris.join(', ')}`
+        : 'Torchlit Sign-in is off: TORCHLIT_CLIENT_ID, TORCHLIT_CLIENT_SECRET and TORCHLIT_REDIRECT_URIS are not set');
 } catch (error) {
     logger.fatal({ issuer: process.env.CODEX_ISSUER, keysDir: configuredKeysDir() }, `cannot start: ${(error as Error).message}`);
     process.exit(1);
@@ -57,6 +64,7 @@ const main = async () => {
     app.use('/', userRoutes);
     app.use('/', ownerRoutes);
     app.use('/', adminRoutes);
+    app.use('/', oauthRoutes);
 
     app.use((err: any, req: any, res:any, next:any) => {
         res.status(err.status || 500);
