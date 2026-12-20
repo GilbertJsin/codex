@@ -2,6 +2,8 @@ import { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
 import logger from "../logger";
+import { ACCESS_TOKEN_AUDIENCE } from "../util/accessToken";
+import { codexIssuer } from "../util/issuer";
 import { SIGNING_ALGORITHM, signingKeys } from "../util/signingKeys";
 
 declare global {
@@ -29,16 +31,26 @@ const verifyToken = (req: Request, res: Response, next: NextFunction) => {
     return res.status(403).send("A token is required for authentication");
   }
   try {
-    // Only RS256, only a key Codex holds (found by kid), and no clock tolerance.
+    // Only RS256, only a key Codex holds (found by kid), only Codex's iss and aud, and no clock tolerance.
     const kid = jwt.decode(token, { complete: true })?.header.kid;
     const key = kid ? signingKeys().findByKid(kid) : undefined;
     if (! key) {
       throw new Error(kid ? `unknown kid '${kid}'` : 'token has no kid');
     }
-    const jwtObj = jwt.verify(token, key.publicKey, { algorithms: [SIGNING_ALGORITHM], clockTolerance: 0 });
+    const jwtObj = jwt.verify(token, key.publicKey, {
+      algorithms: [SIGNING_ALGORITHM],
+      issuer: codexIssuer(),
+      audience: ACCESS_TOKEN_AUDIENCE,
+      clockTolerance: 0,
+    });
     // don't think this should ever happen but alas types are screaming otherwise
     if (typeof jwtObj === "string") {
       return res.status(401).send("Invalid token"); 
+    }
+
+    // A token without a usable sub (such as one in the old nested-user shape) names no User.
+    if (typeof jwtObj.sub !== "string" || ! ObjectId.isValid(jwtObj.sub)) {
+      throw new Error('token has no valid sub');
     }
 
     req.user = {

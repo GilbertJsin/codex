@@ -98,6 +98,32 @@ describe('verifyToken', () => {
         expect((await listUsers(token)).status).toBe(401);
     });
 
+    const signedWith = (claims: object) =>
+        jwt.sign(claims, signingKeys().current.privateKey, { algorithm: 'RS256', keyid: signingKeys().current.kid, expiresIn: '600s' });
+
+    it('rejects a token from another issuer', async () => {
+        expect((await listUsers(signedWith({ ...payloadFor(adminID), iss: 'https://elsewhere.test' }))).status).toBe(401);
+    });
+
+    it('rejects a token without an issuer', async () => {
+        const { iss, ...claims } = payloadFor(adminID);
+        expect((await listUsers(signedWith(claims))).status).toBe(401);
+    });
+
+    it('rejects a token for another audience', async () => {
+        expect((await listUsers(signedWith({ ...payloadFor(adminID), aud: 'torchlit' }))).status).toBe(401);
+    });
+
+    it('rejects a token without an audience', async () => {
+        const { aud, ...claims } = payloadFor(adminID);
+        expect((await listUsers(signedWith(claims))).status).toBe(401);
+    });
+
+    it('rejects a token in the old shape, with a nested user claim and no sub', async () => {
+        const { sub, preferred_username, ...claims } = payloadFor(adminID);
+        expect((await listUsers(signedWith({ ...claims, user: { _id: adminID, username: 'EvasiveJsin' } }))).status).toBe(401);
+    });
+
     it('accepts a token signed by the previous key', async () => {
         const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
         const dir = <string> process.env.KEYS_DIR;
