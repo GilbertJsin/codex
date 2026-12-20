@@ -1,5 +1,6 @@
 import express from 'express';
 import { torchlitClient } from '../util/torchlitClient';
+import AuthorizeController from '../controllers/Routes/OAuth/AuthorizeController';
 
 // Torchlit Sign-in's OAuth endpoints (docs/adr/0003). Off, as if they didn't exist, when no Torchlit client is configured.
 const OAUTH_ENDPOINTS = ['/api/auth/authorize', '/api/auth/token', '/api/auth/revoke'];
@@ -12,6 +13,10 @@ router.use(OAUTH_ENDPOINTS, (req, res, next) => {
         return;
     }
     next();
+});
+
+router.get('/api/auth/authorize', async (req, res) => {
+    await new AuthorizeController(req, res).handleRequest();
 });
 
 export default router;

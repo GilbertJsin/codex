@@ -9,6 +9,7 @@
     import LoadingCircle from "../components/LoadingCircle.svelte";
     import SimpleSnackbar from "../components/SimpleSnackbar.svelte";
     import { MIN_PASSWORD_LENGTH } from "../util/passwordPolicy";
+    import { returnPathFrom } from "../returnPath";
 
     let statusSnackbar: SimpleSnackbar;
 
@@ -63,7 +64,11 @@
             if (response.status === 200) {
                 accessToken.set(response.data.accessToken);
                 mustChangePassword.set(response.data.mustChangePassword === true);
-                replace(`/${$querystring ? `?${$querystring}` : ''}`);
+                // a Torchlit Sign-in sent the User here: go back to it, unless the forced
+                // Password Change comes first (ChangePassword goes back once it's done)
+                const returnPath = returnPathFrom($querystring);
+                if (!returnPath) replace(`/${$querystring ? `?${$querystring}` : ''}`);
+                else if (response.data.mustChangePassword !== true) window.location.assign(returnPath);
             }
         }
         catch (err) {
@@ -97,6 +102,7 @@
 
             snackbarStatus = "register_success";
             statusSnackbar.open('success');
+            // stays on /auth with the same querystring, so signing in next still follows its `return`
             switchAuthView();
         }
         catch (err) {

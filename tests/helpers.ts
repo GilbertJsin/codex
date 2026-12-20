@@ -24,6 +24,7 @@ export const useTestDB = () => {
     beforeEach(async () => {
         await (await usersCollection()).deleteMany({});
         await (await getCollection('sessions'))!.deleteMany({});
+        await (await getCollection('authCodes'))!.deleteMany({});
     });
 
     afterAll(async () => {

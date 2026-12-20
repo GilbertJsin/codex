@@ -77,6 +77,20 @@ export const rotateSession = async (token: string): Promise<RotatedSession | nul
     return null;
 };
 
+// The Session a refresh token names, without rotating or extending it: its current token, or the one
+// just rotated away inside the grace window (another tab refreshed first). Null if it has ended.
+export const findSessionByToken = async (token: string): Promise<{ sessionId: ObjectId, userId: ObjectId } | null> => {
+    const sessions = await sessionsCollection();
+    const hash = hashToken(token);
+    const now = new Date();
+    const graceCutoff = new Date(now.getTime() - ROTATION_GRACE_SECONDS * 1000);
+    const session = await sessions.findOne({ expiresAt: { $gt: now }, $or: [
+        { tokenHash: hash },
+        { previousTokenHash: hash, rotatedAt: { $gte: graceCutoff } },
+    ] });
+    return session ? { sessionId: session._id, userId: session.userId } : null;
+};
+
 export const revokeSession = async (token: string): Promise<void> => {
     const sessions = await sessionsCollection();
     const hash = hashToken(token);
