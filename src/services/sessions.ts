@@ -90,5 +90,10 @@ export const revokeSession = async (token: string): Promise<void> => {
 
 export const revokeAllForUser = async (userId: ObjectId, exceptSessionId?: ObjectId): Promise<void> => {
     const sessions = await sessionsCollection();
-    await sessions.deleteMany(exceptSessionId ? { userId, _id: { $ne: exceptSessionId } } : { userId });
+    const filter = exceptSessionId ? { userId, _id: { $ne: exceptSessionId } } : { userId };
+    // Delete exactly the Sessions found, so the ones announced as ended are the ones that ended.
+    const ids = (await sessions.find(filter, { projection: { _id: 1 } }).toArray()).map(session => session._id);
+    if (ids.length === 0) return;
+    await sessions.deleteMany({ _id: { $in: ids } });
+    announceSessionsEnded(ids.map(id => id.toString()));
 };

@@ -6,7 +6,7 @@ import { Server } from 'socket.io';
 import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
 import request from 'supertest';
 import { setUpSockets } from '../src/sockets';
-import { buildApp, insertUser, makeToken, useTestDB } from './helpers';
+import { buildApp, insertUser, makeToken, useTestDB, usersCollection } from './helpers';
 
 useTestDB();
 
@@ -84,5 +84,53 @@ describe('ending a Session disconnects its sockets', () => {
         expect(await disconnected).toEqual(['io server disconnect', 'io server disconnect']);
         await settle();
         expect(phoneTab.connected).toBe(true);
+    });
+
+    it("signing out everywhere disconnects every Session's sockets, and no one else's", async () => {
+        await insertUser('someone-else', { password: await bcrypt.hash(PASSWORD, 4) });
+        const laptop = await signIn();
+        const phone = await signIn();
+        const laptopTab = await connect(laptop.accessToken);
+        const phoneTab = await connect(phone.accessToken);
+        const otherUsersTab = await connect((await signIn('someone-else')).accessToken);
+
+        const disconnected = Promise.all([disconnection(laptopTab), disconnection(phoneTab)]);
+        expect((await request(app).post('/api/auth/signout-all').set('Authorization', `Bearer ${laptop.accessToken}`)).status).toBe(200);
+
+        expect(await disconnected).toEqual(['io server disconnect', 'io server disconnect']);
+        await settle();
+        expect(otherUsersTab.connected).toBe(true);
+    });
+
+    it('a Password Change disconnects the other Sessions and keeps the sockets of the Session that made it', async () => {
+        const laptop = await signIn();
+        const phone = await signIn();
+        const laptopTab = await connect(laptop.accessToken);
+        const phoneTab = await connect(phone.accessToken);
+
+        const disconnected = disconnection(phoneTab);
+        const res = await request(app).post('/api/auth/change-password')
+            .set('Authorization', `Bearer ${laptop.accessToken}`)
+            .send({ currentPassword: PASSWORD, newPassword: 'correct-horse' });
+        expect(res.status).toBe(204);
+
+        expect(await disconnected).toBe('io server disconnect');
+        await settle();
+        expect(laptopTab.connected).toBe(true);
+    });
+
+    it("a Password Reset disconnects every Session's sockets", async () => {
+        const adminID = await insertUser('EvasiveJsin', { isAdmin: true });
+        const playerID = (await (await usersCollection()).findOne({ username: 'player' }))!._id;
+        const laptopTab = await connect((await signIn()).accessToken);
+        const phoneTab = await connect((await signIn()).accessToken);
+
+        const disconnected = Promise.all([disconnection(laptopTab), disconnection(phoneTab)]);
+        const res = await request(app).post(`/api/admin/users/${playerID}/reset-password`)
+            .set('Authorization', `Bearer ${makeToken(adminID, 'EvasiveJsin')}`)
+            .send({ temporaryPassword: 'temporary-pass' });
+        expect(res.status).toBe(204);
+
+        expect(await disconnected).toEqual(['io server disconnect', 'io server disconnect']);
     });
 });
