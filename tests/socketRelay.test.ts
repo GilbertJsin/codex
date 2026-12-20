@@ -307,6 +307,18 @@ describe('change-character', () => {
         expect(othersGot).toEqual([[], []]);
     });
 
+    it("is dropped when a Player addresses another Player: Players address only the Campaign Owner", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const otherPlayer = await joined(otherPlayerID);
+        const othersGot = [owner, otherPlayer].map(client => received(client, 'change-character'));
+
+        player.emit('change-character', { roomID: campaignID, to: { playerID: otherPlayerID.toString() }, character });
+        await settle();
+
+        expect(othersGot).toEqual([[], []]);
+    });
+
     it.each<[string, (owner: ClientSocket) => object]>([
         ["names a Campaign whose room the sender has not joined", () => ({ roomID: otherCampaignID, to: 'owner', character })],
         ["names no Campaign", () => ({ to: 'owner', character })],
@@ -364,6 +376,22 @@ describe('delete-character', () => {
         const arrivals = [owner, player].map(client => new Promise(resolve => client.once('delete-character', (...args) => resolve(args))));
 
         owner.emit('delete-character', { roomID: campaignID, playerID: playerID.toString(), characterID, isNPC: false });
+
+        for (const arrival of arrivals) {
+            expect(await arrival).toEqual([characterID, false]);
+        }
+        await settle();
+        expect(otherPlayerGot).toEqual([]);
+    });
+
+    it("reaches only the Campaign Owner and the sender when a Player names another Player", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const otherPlayer = await joined(otherPlayerID);
+        const otherPlayerGot = received(otherPlayer, 'delete-character');
+        const arrivals = [owner, player].map(client => new Promise(resolve => client.once('delete-character', (...args) => resolve(args))));
+
+        player.emit('delete-character', { roomID: campaignID, playerID: otherPlayerID.toString(), characterID, isNPC: false });
 
         for (const arrival of arrivals) {
             expect(await arrival).toEqual([characterID, false]);

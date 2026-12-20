@@ -65,12 +65,18 @@ export default class SocketsController {
         return null;
     }
 
-    // The User id of whoever the addressee is in this Campaign; null if there is no such Campaign or addressee.
-    private async userIDOf(roomID: string, to: Addressee | undefined) {
-        if (to === 'owner') {
-            return (await this.getMembers(roomID))?.ownerID ?? null;
+    // The User id of whoever the sender addresses in this Campaign; null if there is no such Campaign or addressee.
+    // Anyone may address the Campaign Owner; only the Campaign Owner may address a Player.
+    private async userIDOf(roomID: string, senderID: string, to: Addressee | undefined) {
+        const members = await this.getMembers(roomID);
+        if (!members) {
+            return null;
         }
-        return typeof to?.playerID === 'string' ? to.playerID : null;
+        if (to === 'owner') {
+            return members.ownerID;
+        }
+        const playerID = to?.playerID;
+        return senderID === members.ownerID && typeof playerID === 'string' && members.playerIDs.includes(playerID) ? playerID : null;
     }
 
     // Sends to these sockets, unless there are none: socket.io would send an emit addressed to no room to everyone.
@@ -82,7 +88,7 @@ export default class SocketsController {
 
     public async changeCharacter(socket: Socket, data: Partial<ChangeCharacterEmit> | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, 'change-character');
-        const userID = roomID && await this.userIDOf(roomID, data?.to);
+        const userID = roomID && await this.userIDOf(roomID, (<SocketUser> socket.data.user)._id.toString(), data?.to);
         if (!roomID || !userID) {
             return;
         }
@@ -92,7 +98,7 @@ export default class SocketsController {
 
     public async addCharacter(socket: Socket, data: Partial<AddCharacterEmit> | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, 'add-character');
-        const ownerID = roomID && await this.userIDOf(roomID, 'owner');
+        const ownerID = roomID && await this.userIDOf(roomID, (<SocketUser> socket.data.user)._id.toString(), 'owner');
         if (!roomID || !ownerID) {
             return;
         }
@@ -102,12 +108,14 @@ export default class SocketsController {
 
     public async deleteCharacter(socket: Socket, data: Partial<DeleteCharacterEmit> | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, 'delete-character');
-        const ownerID = roomID && await this.userIDOf(roomID, 'owner');
+        const senderID = (<SocketUser> socket.data.user)._id.toString();
+        const ownerID = roomID && await this.userIDOf(roomID, senderID, 'owner');
         if (!roomID || !ownerID) {
             return;
         }
-        const senderID = (<SocketUser> socket.data.user)._id.toString();
-        const playerIDs = typeof data?.playerID === 'string' ? [data.playerID] : [];
+        // a Player's own deletions reach them as the sender; only the Campaign Owner's reach another Player
+        const playerID = typeof data?.playerID === 'string' && await this.userIDOf(roomID, senderID, { playerID: data.playerID });
+        const playerIDs = playerID ? [playerID] : [];
         const receivers = await this.socketsInRoom(roomID, [...new Set([ownerID, senderID, ...playerIDs])]);
         this.emitTo(receivers, 'delete-character', data?.characterID, data?.isNPC);
     }
