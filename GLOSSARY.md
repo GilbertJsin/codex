@@ -45,11 +45,11 @@ A **User** replacing their own password.
 _Avoid_: Password reset
 
 **Password Reset**:
-An **Admin** setting another **User**'s password to a **Temporary Password** and ending all of that **User**'s **Sessions**.
+An **Admin** setting another **User**'s password to a **Temporary Password** and ending all of that **User**'s **Sessions**. Someone on the host can do the same for any **User** with `yarn reset-password`, for when no other **Admin** can.
 _Avoid_: Password change
 
 **Temporary Password**:
-A password set by an **Admin** in a **Password Reset** or an **Account Creation**, which its **User** must replace through a **Password Change** before doing anything else.
+A password set in a **Password Reset** or by an **Admin** in an **Account Creation**, which its **User** must replace through a **Password Change** before doing anything else.
 _Avoid_: One-time password, reset code
 
 ## Neighbouring apps
