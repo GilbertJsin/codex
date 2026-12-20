@@ -52,8 +52,11 @@ export interface GameSocketDeps extends SocketConnectErrorDeps, JoinRoomAckDeps 
 // Every connect joins the Campaign's room again: the server keeps nothing else per socket.
 export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
     let tokenExpired = false;
+    // set by a refresh, cleared by the connect it leads to: a token refused straight after a refresh means signing out
+    let refreshed = false;
 
     const refreshAndReconnect = async () => {
+        refreshed = true;
         if (await deps.refresh()) {
             socket.connect();
         }
@@ -64,6 +67,7 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
 
     socket.on('connect', () => {
         tokenExpired = false;
+        refreshed = false;
         socket.emit('join-room', { roomID: deps.roomID }, createJoinRoomAckHandler(deps));
     });
 
@@ -77,5 +81,17 @@ export const wireGameSocket = (socket: GameSocket, deps: GameSocketDeps) => {
         }
     });
 
-    socket.on('connect_error', createSocketConnectErrorHandler(deps));
+    const onRefused = createSocketConnectErrorHandler(deps);
+    socket.on('connect_error', (error: Error & { data?: any }) => {
+        onRefused(error);
+        if (error?.data?.code !== 'invalid_token') {
+            return;
+        }
+        if (refreshed) {
+            deps.onSignedOut();
+        }
+        else {
+            refreshAndReconnect();
+        }
+    });
 };
