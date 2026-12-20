@@ -1,8 +1,8 @@
 import { createPrivateKey, KeyObject } from 'crypto';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
-import { loadSigningKeys } from '../src/util/signingKeys';
+import { loadSigningKeys, rotateKeys } from '../src/util/signingKeys';
 
 const tempKeysDir = () => mkdtempSync(path.join(tmpdir(), 'codex-keys-'));
 
@@ -112,5 +112,76 @@ describe('signing keys', () => {
         writeFileSync(path.join(dir, 'current.pem'), 'not a key', { mode: 0o600 });
 
         expect(() => loadSigningKeys(dir)).toThrow(/current\.pem/);
+    });
+});
+
+describe('rotating the signing keys', () => {
+    const MINUTE = 60 * 1000;
+
+    // Backdates current.pem, which rotateKeys creates, to when the last rotation happened.
+    const lastRotatedAgo = (dir: string, ms: number) => {
+        const then = new Date(Date.now() - ms);
+        utimesSync(path.join(dir, 'current.pem'), then, then);
+    };
+
+    it('moves current to previous and generates a new current', () => {
+        const dir = tempKeysDir();
+        const before = loadSigningKeys(dir);
+
+        rotateKeys(dir);
+
+        const after = loadSigningKeys(dir);
+        expect(after.previous?.kid).toBe(before.current.kid);
+        expect(after.current.kid).not.toBe(before.current.kid);
+        expect(statSync(path.join(dir, 'current.pem')).mode & 0o777).toBe(0o600);
+        expect(statSync(path.join(dir, 'previous.pem')).mode & 0o777).toBe(0o600);
+    });
+
+    it('drops the old previous key, so at most two keys remain', () => {
+        const dir = tempKeysDir();
+        writeKey(dir, 'previous.pem', RFC7638_JWK);
+        const before = loadSigningKeys(dir);
+
+        rotateKeys(dir);
+
+        const after = loadSigningKeys(dir);
+        expect(after.previous?.kid).toBe(before.current.kid);
+        expect(after.all.map(k => k.kid)).not.toContain(RFC7638_THUMBPRINT);
+        expect(after.all).toHaveLength(2);
+    });
+
+    it('warns when the dropped key stopped signing under 10 minutes ago', () => {
+        const dir = tempKeysDir();
+        loadSigningKeys(dir);
+        rotateKeys(dir);
+        lastRotatedAgo(dir, 9 * MINUTE);
+
+        expect(rotateKeys(dir).warning).toMatch(/10 minutes/);
+    });
+
+    it('does not warn when the dropped key stopped signing 10 minutes ago or more', () => {
+        const dir = tempKeysDir();
+        loadSigningKeys(dir);
+        rotateKeys(dir);
+        lastRotatedAgo(dir, 11 * MINUTE);
+
+        expect(rotateKeys(dir).warning).toBeUndefined();
+    });
+
+    it('does not warn when there is no previous key to drop, however new current is', () => {
+        const dir = tempKeysDir();
+        loadSigningKeys(dir);
+
+        expect(rotateKeys(dir).warning).toBeUndefined();
+    });
+
+    it('reports the new current kid and the kid it kept as previous', () => {
+        const dir = tempKeysDir();
+        const before = loadSigningKeys(dir);
+
+        const result = rotateKeys(dir);
+
+        const after = loadSigningKeys(dir);
+        expect(result).toMatchObject({ current: after.current.kid, previous: before.current.kid });
     });
 });

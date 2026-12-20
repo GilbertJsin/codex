@@ -4,9 +4,14 @@ import SignInController from '../controllers/Routes/NoAuth/SignInController';
 import SignOutController from '../controllers/Routes/NoAuth/SignOutController';
 import AuthConfigController from '../controllers/Routes/NoAuth/AuthConfigController';
 import RefreshTokenController from '../controllers/Routes/NoAuth/RefreshTokenController';
+import JwksController from '../controllers/Routes/NoAuth/JwksController';
 import { loginLimiter, registerLimiter } from '../middleware/apiLimiter';
 
 const router = express.Router();
+
+router.get('/.well-known/jwks.json', async (req, res) => {
+    await new JwksController(req, res).handleRequest();
+});
 
 router.get('/api/auth/config', async (req, res) => {
     await new AuthConfigController(req, res).handleRequest();
