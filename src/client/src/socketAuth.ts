@@ -25,7 +25,8 @@ export interface JoinRoomAckDeps {
 }
 
 export const createJoinRoomAckHandler = (deps: JoinRoomAckDeps) => (ack: JoinRoomAck) => {
-    if (!ack.ok && ack.code === 'not_in_campaign') {
+    // 'in' rather than ok, as the client's tsconfig does not narrow on discriminants
+    if ('code' in ack && ack.code === 'not_in_campaign') {
         deps.onNotInCampaign();
     }
 };
