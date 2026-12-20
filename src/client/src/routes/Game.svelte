@@ -2,8 +2,8 @@
     import axios from "axios";
     import io from 'socket.io-client';
     import { get } from 'svelte/store';
-    import { user, socket, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword } from '../stores';
-    import { createJoinRoomAckHandler, createSocketConnectErrorHandler, handshakeAuth } from '../socketAuth';
+    import { user, socket, formatModifier, sendSkillCheck, messageMode, accessToken, mustChangePassword, refreshAccessToken } from '../stores';
+    import { handshakeAuth, wireGameSocket } from '../socketAuth';
     import { push, replace } from "svelte-spa-router";
     import Chat from "../components/Game/Chat/Chat.svelte";
     import GameInfo from "../components/Game/GameInfo.svelte";
@@ -17,9 +17,15 @@
     // initialises socket; the server refuses it without a valid access token in the handshake, so it
     // only connects once loadGame's request has made sure there is one (after a reload there isn't yet)
     socket.set(io({ auth: handshakeAuth(() => get(accessToken)), autoConnect: false }));
-    $socket.on('connect_error', createSocketConnectErrorHandler({
+    // every connect joins the Campaign's room, and the server sends back not_in_campaign if they aren't the Owner or
+    // a Player; when the access token expires or is refused, it refreshes once and reconnects, or signs out
+    wireGameSocket($socket, {
+        roomID: params.id,
+        refresh: () => get(refreshAccessToken)(),
+        onSignedOut: () => replace('/auth'),
         onPasswordChangeRequired: () => mustChangePassword.set(true),
-    }));
+        onNotInCampaign: () => replace('/'),
+    });
 
     // returns current campaign object or redirects to dashboard
     const loadGame = async () => {
@@ -28,10 +34,6 @@
                         
 			user.set(response.data.userInfo);
             $socket.connect();
-            // the server joins the socket's own User, and sends back not_in_campaign if they aren't the Owner or a Player
-            $socket.emit('join-room', { roomID: params.id }, createJoinRoomAckHandler({
-                onNotInCampaign: () => replace('/'),
-            }));
 			return $user.gameData;
 		}
 		catch (err){

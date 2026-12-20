@@ -1,3 +1,4 @@
+import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
 import { Server, Socket } from "socket.io";
 import SocketsController from "./controllers/SocketsIO/SocketsController";
@@ -29,7 +30,12 @@ const userFromHandshake = (socket: Socket) => {
     if (typeof user.sid !== 'string') {
         throw new Error('token has no sid');
     }
-    return { ...user, sid: user.sid };
+    // verifyAccessToken has checked it, so exp is there and still to come
+    const exp = (<jwt.JwtPayload> jwt.decode(token)).exp;
+    if (typeof exp !== 'number') {
+        throw new Error('token has no exp');
+    }
+    return { ...user, sid: user.sid, exp };
 };
 
 const authenticate = (socket: Socket, next: (err?: Error) => void) => {
@@ -47,6 +53,8 @@ const authenticate = (socket: Socket, next: (err?: Error) => void) => {
     }
     const socketUser: SocketUser = { _id: user._id, username: user.username, sid: user.sid };
     socket.data.user = socketUser;
+    // when the token expires, in seconds since the epoch
+    socket.data.exp = user.exp;
     return next();
 };
 
@@ -84,6 +92,14 @@ export const setUpSockets = (io: Server) => {
         const user = <SocketUser> socket.data.user;
         socket.join(userRoom(user._id));
         socket.join(sessionRoom(user.sid));
+
+        // A socket lasts no longer than its access token. It is told why first, so the client can tell this apart
+        // from a Session ending (after which it must not reconnect), refresh, and reconnect with a new token.
+        const expiry = setTimeout(() => {
+            socket.emit('token-expired');
+            socket.disconnect(true);
+        }, <number> socket.data.exp * 1000 - Date.now());
+        socket.on('disconnect', () => clearTimeout(expiry));
 
         socket.on('join-room', (data, ack) => {
             socketsController.joinRoom(socket, data, typeof ack === 'function' ? ack : () => {});

@@ -7,6 +7,8 @@ import type CharacterAny from './interfaces/CharacterAny';
 
 export const accessToken = writable("");
 export const mustChangePassword = writable(false);
+// App.svelte's refresh flow (memoized, as the HTTP API uses it); true if it got a new access token
+export const refreshAccessToken: Writable<() => Promise<boolean>> = writable(async () => false);
 export const user: Writable<User> = writable();
 export const campaignNewActive: Writable<boolean> = writable(false);
 export const campaignDetailActive: Writable<boolean> = writable(false);
