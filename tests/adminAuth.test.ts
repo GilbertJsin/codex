@@ -24,7 +24,7 @@ describe('GET /api/admin/users', () => {
     it('rejects an expired token with 401, so the client knows to refresh', async () => {
         const id = await insertUser('EvasiveJsin', { isAdmin: true });
         const { privateKey, kid } = signingKeys().current;
-        const expired = jwt.sign({ user: { _id: id, username: 'EvasiveJsin' }, exp: Math.floor(Date.now() / 1000) - 60 }, privateKey, { algorithm: 'RS256', keyid: kid });
+        const expired = jwt.sign({ sub: id.toString(), preferred_username: 'EvasiveJsin', iss: 'https://codex.test', aud: 'codex', exp: Math.floor(Date.now() / 1000) - 60 }, privateKey, { algorithm: 'RS256', keyid: kid });
         const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${expired}`);
         expect(res.status).toBe(401);
     });
