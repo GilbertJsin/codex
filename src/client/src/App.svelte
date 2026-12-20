@@ -10,7 +10,8 @@
 	import Game from "./routes/Game.svelte";
 	import { axiosPublic } from "./axiosPublic";
 	import { createAuthErrorHandler } from "./refreshOnAuthError";
-	import { returnPathFrom } from "./returnPath";
+	import { continueAfterSignIn } from "./returnPath";
+	import { browserNavigation } from "./navigation";
 	import mem from "mem";
     import { onMount } from "svelte";
     import { cssVarTheme } from "./util/util";
@@ -57,9 +58,7 @@
 			if (response.status === 200 && $location === '/auth') {
 				// already signed in on the sign-in page: carry on to where a Torchlit Sign-in asked to return,
 				// after the forced Password Change if there is one (ChangePassword goes back then)
-				const returnPath = returnPathFrom($querystring);
-				if (!returnPath) replace('/');
-				else if (response.data.mustChangePassword !== true) window.location.assign(returnPath);
+				continueAfterSignIn($querystring, response.data.mustChangePassword === true, browserNavigation);
 			}
 			return response.status === 200;
 		}

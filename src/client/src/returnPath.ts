@@ -19,3 +19,18 @@ export const returnPathFrom = (querystring: string | undefined): string | null =
     if (values.length !== 1) return null;
     return isReturnPath(values[0]) ? values[0] : null;
 };
+
+// How the client moves on: a full page load (to leave the single-page app for an /api path), or a hash route.
+export interface Navigation {
+    assign: (path: string) => void;
+    replace: (route: string) => void;
+}
+
+// Where to go once the User is signed in, from the sign-in page: back to the Torchlit Sign-in that sent them,
+// unless the forced Password Change comes first (it calls this again once it's done); otherwise to the dashboard,
+// keeping the querystring (it reads `invite`).
+export const continueAfterSignIn = (querystring: string | undefined, mustChangePassword: boolean, navigate: Navigation): void => {
+    const returnPath = returnPathFrom(querystring);
+    if (!returnPath) navigate.replace(`/${querystring ? `?${querystring}` : ''}`);
+    else if (!mustChangePassword) navigate.assign(returnPath);
+};

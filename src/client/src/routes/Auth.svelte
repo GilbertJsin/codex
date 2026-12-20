@@ -1,7 +1,7 @@
 <script lang="ts">
     import { accessToken, mustChangePassword, user } from "../stores";
     import { axiosPublic } from '../axiosPublic';
-    import { querystring, replace } from 'svelte-spa-router';
+    import { querystring } from 'svelte-spa-router';
     import { onMount } from 'svelte';
     import Icon from '@iconify/svelte';
     import SimpleTextfield from "../components/SimpleTextfield.svelte";
@@ -9,9 +9,20 @@
     import LoadingCircle from "../components/LoadingCircle.svelte";
     import SimpleSnackbar from "../components/SimpleSnackbar.svelte";
     import { MIN_PASSWORD_LENGTH } from "../util/passwordPolicy";
-    import { returnPathFrom } from "../returnPath";
+    import { browserNavigation } from "../navigation";
+    import { signIn, signUp } from "../signIn";
+    import type { SignInDeps } from "../signIn";
 
     let statusSnackbar: SimpleSnackbar;
+
+    const signInDeps: SignInDeps = {
+        post: (url, body) => axiosPublic.post(url, body),
+        setTokens: (token, mustChange) => {
+            accessToken.set(token);
+            mustChangePassword.set(mustChange);
+        },
+        navigate: browserNavigation,
+    };
 
     let username = "";
     let password = "";
@@ -55,21 +66,8 @@
 
         try {
             loginInProgress = true;
-            const response = await axiosPublic.post('/auth/signin', {
-                username: username,
-                password: password,
-                salt: honeypot
-            });
-
-            if (response.status === 200) {
-                accessToken.set(response.data.accessToken);
-                mustChangePassword.set(response.data.mustChangePassword === true);
-                // a Torchlit Sign-in sent the User here: go back to it, unless the forced
-                // Password Change comes first (ChangePassword goes back once it's done)
-                const returnPath = returnPathFrom($querystring);
-                if (!returnPath) replace(`/${$querystring ? `?${$querystring}` : ''}`);
-                else if (response.data.mustChangePassword !== true) window.location.assign(returnPath);
-            }
+            // back to a Torchlit Sign-in that sent the User here, else on to the dashboard
+            await signIn(signInDeps, { username, password, salt: honeypot }, $querystring);
         }
         catch (err) {
             // if login fails -> popup with 'login failed' appears
@@ -94,16 +92,15 @@
 
         try {
             registerInProgress = true;
-            await axiosPublic.post('/auth/signup', {
-                username: username,
-                password: password,
-                salt: honeypot
-            });
+            // a Torchlit Sign-in that sent the User here signs them straight in, and goes back to it
+            const result = await signUp(signInDeps, { username, password, salt: honeypot }, $querystring);
 
-            snackbarStatus = "register_success";
-            statusSnackbar.open('success');
-            // stays on /auth with the same querystring, so signing in next still follows its `return`
-            switchAuthView();
+            if (result === 'signed_up') {
+                snackbarStatus = "register_success";
+                statusSnackbar.open('success');
+                // stays on /auth with the same querystring, so signing in next still follows its `return`
+                switchAuthView();
+            }
         }
         catch (err) {
             const status = err?.response?.status;
