@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { Server, Socket } from "socket.io";
 import SocketsController from "./controllers/SocketsIO/SocketsController";
 import logger from "./logger";
+import { onCampaignRemoval } from "./services/campaignRemovals";
 import { onSessionsEnded } from "./services/sessionsEnded";
 import { TokenUser, verifyAccessToken } from "./util/verifyAccessToken";
 
@@ -61,6 +62,22 @@ export const setUpSockets = (io: Server) => {
     onSessionsEnded(sessionIds => {
         logger.info({ sessionIDs: sessionIds }, `disconnecting the sockets of ended sessions`);
         io.in(sessionIds.map(sessionRoom)).disconnectSockets(true);
+    });
+
+    // Whoever is removed from a Campaign is told, and taken out of its room (whose name is the Campaign id).
+    // They stay connected; joining again is refused, as they are no longer the Owner or a Player.
+    onCampaignRemoval(async removal => {
+        const { campaignID } = removal;
+        if (removal.kind === 'campaign-deleted') {
+            io.in(campaignID).emit('campaign-deleted', { campaignID });
+            io.in(campaignID).socketsLeave(campaignID);
+            return;
+        }
+        const kicked = (await io.in(userRoom(removal.playerID)).fetchSockets()).filter(s => s.rooms.has(campaignID));
+        kicked.forEach(s => {
+            s.emit('kicked-from-campaign', { campaignID });
+            s.leave(campaignID);
+        });
     });
 
     io.on("connection", (socket) => {

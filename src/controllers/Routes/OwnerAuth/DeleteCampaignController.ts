@@ -3,6 +3,7 @@ import { Collection, Document, ObjectId } from "mongodb";
 import { getCollection } from "../../../db/Mongo";
 import Campaign from "../../../interfaces/Campaign";
 import logger from "../../../logger";
+import { announceCampaignRemoval } from "../../../services/campaignRemovals";
 import RouteController from "../RouteController";
 
 export default class DeleteCampaignController extends RouteController {
@@ -39,6 +40,9 @@ export default class DeleteCampaignController extends RouteController {
     
             // remove campaign from the campaigns coll
             await campaignsCollection.deleteOne({ _id: campaignInfo._id });
+
+            // and everyone from its room
+            announceCampaignRemoval({ kind: 'campaign-deleted', campaignID: campaignInfo._id.toString() });
 
             logger.info({ campaignID, status: 404 }, `deleted campaign '${campaignID}' succesfully`);    
             return this.res.status(200).send();

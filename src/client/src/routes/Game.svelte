@@ -39,6 +39,10 @@
 		}
 	}
 
+    // the server has taken this socket out of the Campaign's room; there is nothing left to show here
+    $socket.on('kicked-from-campaign', () => replace('/'));
+    $socket.on('campaign-deleted', () => replace('/'));
+
     /**
      * Formats modifier to show plus signs if the modifier is positive
      */
