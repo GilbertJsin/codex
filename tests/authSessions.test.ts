@@ -39,7 +39,7 @@ describe('session-based auth', () => {
 
         const decoded = verifyAccessToken(accessToken);
         expect(decoded.sid).toMatch(/^[0-9a-f]{24}$/);
-        expect(decoded.user.username).toBe('player');
+        expect(decoded.preferred_username).toBe('player');
     });
 
     it('lets two devices refresh independently', async () => {
@@ -130,7 +130,7 @@ describe('sign-in username matching', () => {
 
         expect(res.status).toBe(200);
         const decoded = verifyAccessToken(res.body.accessToken);
-        expect(decoded.user.username).toBe('EvasiveJsin');
+        expect(decoded.preferred_username).toBe('EvasiveJsin');
     });
 });
 

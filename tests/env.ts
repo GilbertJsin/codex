@@ -11,3 +11,5 @@ process.env.COOKIE_SECURE = '';
 process.env.ALLOW_SIGNUP = '';
 // Each test file gets its own fresh key directory; Codex generates current.pem in it on first use.
 process.env.KEYS_DIR = mkdtempSync(path.join(tmpdir(), 'codex-test-keys-'));
+// Required: Codex refuses to start without a valid issuer URL.
+process.env.CODEX_ISSUER = 'https://codex.test';
