@@ -8,6 +8,9 @@ export const ACCESS_TOKEN_AUDIENCE = 'codex';
 // Tokens Codex issues to Torchlit (docs/adr/0003). Only the endpoints Torchlit needs accept them.
 export const TORCHLIT_AUDIENCE = 'torchlit';
 
+// How long an access token is valid; Torchlit's token response says so as expires_in.
+export const ACCESS_TOKEN_LIFETIME_SECONDS = 600;
+
 export type AccessTokenAudience = typeof ACCESS_TOKEN_AUDIENCE | typeof TORCHLIT_AUDIENCE;
 
 // The one place access tokens are signed: RS256 with the current key, its thumbprint as kid.
@@ -28,7 +31,7 @@ export const signAccessToken = (user: { _id: ObjectId, username: string, mustCha
             subject: user._id.toString(),
             issuer: codexIssuer(),
             audience,
-            expiresIn: '600s',
+            expiresIn: ACCESS_TOKEN_LIFETIME_SECONDS,
         },
     );
 };

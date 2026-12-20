@@ -118,3 +118,66 @@ export const sessionExists = async (sessionId: string): Promise<boolean> => {
     const sessions = await sessionsCollection();
     return (await sessions.countDocuments({ _id: new ObjectId(sessionId), expiresAt: { $gt: new Date() } }, { limit: 1 })) > 0;
 };
+
+// Gives a Session a new Torchlit refresh token (a Torchlit Sign-in joined it), replacing any it had,
+// and counts as a use of the Session. Null if the Session has ended.
+export const issueTorchlitToken = async (sessionId: ObjectId): Promise<string | null> => {
+    const sessions = await sessionsCollection();
+    const token = generateToken();
+    const now = new Date();
+    const updated = await sessions.findOneAndUpdate(
+        { _id: sessionId, expiresAt: { $gt: now } },
+        { $set: {
+            torchlitTokenHash: hashToken(token),
+            torchlitPreviousTokenHash: null,
+            torchlitRotatedAt: null,
+            lastUsedAt: now,
+            expiresAt: expiryFrom(now),
+        } },
+    );
+    return updated.value ? token : null;
+};
+
+// Like rotateSession, for Torchlit's refresh token: swaps it for a new one and extends the Session.
+// Inside the grace window the previous token gets token null (Torchlit keeps the one the winning request got).
+// Null once the Session has ended.
+export const rotateTorchlitToken = async (token: string): Promise<RotatedSession | null> => {
+    const sessions = await sessionsCollection();
+    const hash = hashToken(token);
+    const now = new Date();
+
+    const newToken = generateToken();
+    const rotated = await sessions.findOneAndUpdate(
+        { torchlitTokenHash: hash, expiresAt: { $gt: now } },
+        { $set: {
+            torchlitTokenHash: hashToken(newToken),
+            torchlitPreviousTokenHash: hash,
+            torchlitRotatedAt: now,
+            lastUsedAt: now,
+            expiresAt: expiryFrom(now),
+        } },
+    );
+    if (rotated.value) return { sessionId: rotated.value._id, userId: rotated.value.userId, token: newToken };
+
+    const graceCutoff = new Date(now.getTime() - ROTATION_GRACE_SECONDS * 1000);
+    const graced = await sessions.findOneAndUpdate(
+        { torchlitPreviousTokenHash: hash, torchlitRotatedAt: { $gte: graceCutoff }, expiresAt: { $gt: now } },
+        { $set: { lastUsedAt: now } },
+    );
+    if (graced.value) return { sessionId: graced.value._id, userId: graced.value.userId, token: null };
+
+    return null;
+};
+
+// Ends the Session a Torchlit refresh token names (its current one, or the previous one inside the grace window),
+// and announces it ended. Nothing happens for a token that names no Session. For /api/auth/revoke (docs/adr/0003).
+export const revokeSessionByTorchlitToken = async (token: string): Promise<void> => {
+    const sessions = await sessionsCollection();
+    const hash = hashToken(token);
+    const graceCutoff = new Date(Date.now() - ROTATION_GRACE_SECONDS * 1000);
+    const revoked = await sessions.findOneAndDelete({ $or: [
+        { torchlitTokenHash: hash },
+        { torchlitPreviousTokenHash: hash, torchlitRotatedAt: { $gte: graceCutoff } },
+    ] });
+    if (revoked.value) announceSessionsEnded([revoked.value._id.toString()]);
+};
