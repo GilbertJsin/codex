@@ -48,6 +48,7 @@ const connected = (client: ClientSocket) => new Promise<void>((resolve, reject) 
 const nextDisconnect = (client: ClientSocket) => new Promise<string>(resolve => client.once('disconnect', resolve));
 
 // An access token like signAccessToken's, but one that expires `seconds` from now rather than in 600 s.
+// exp is in whole seconds, so it can come up to a second sooner: anything meant to connect first needs at least 2.
 const tokenExpiringIn = (userID: ObjectId, seconds: number, sessionID = new ObjectId()) => jwt.sign(
     { sub: userID.toString(), preferred_username: `user-${userID}`, iss: 'https://codex.test', aud: 'codex', sid: sessionID.toString(), exp: Math.floor(Date.now() / 1000) + seconds },
     signingKeys().current.privateKey,
@@ -56,7 +57,7 @@ const tokenExpiringIn = (userID: ObjectId, seconds: number, sessionID = new Obje
 
 describe('a socket whose access token expires', () => {
     it("is told token-expired, then disconnected by the server, once the token's exp passes", async () => {
-        const client = connect({ auth: { token: tokenExpiringIn(new ObjectId(), 1) } });
+        const client = connect({ auth: { token: tokenExpiringIn(new ObjectId(), 2) } });
         await connected(client);
         const events: string[] = [];
         client.on('token-expired', () => events.push('token-expired'));
@@ -111,7 +112,7 @@ describe('the game client', () => {
 
     describe('when its socket is disconnected for expiry', () => {
         it("refreshes once, reconnects with the refreshed token and joins its Campaign's room again", async () => {
-            const token = { current: tokenExpiringIn(ownerID, 1) };
+            const token = { current: tokenExpiringIn(ownerID, 2) };
             const { client, calls } = gameSocket(token, async () => { token.current = tokenExpiringIn(ownerID, 600); return true; });
             client.connect();
             await until(() => inCampaignRoom(client));
@@ -125,7 +126,7 @@ describe('the game client', () => {
         });
 
         it('signs out, and stays disconnected, if the refresh fails', async () => {
-            const { client, calls } = gameSocket({ current: tokenExpiringIn(ownerID, 1) }, async () => false);
+            const { client, calls } = gameSocket({ current: tokenExpiringIn(ownerID, 2) }, async () => false);
             client.connect();
             await until(() => inCampaignRoom(client));
 
