@@ -64,6 +64,15 @@ const authenticate = async (socket: CodexSocket, next: (err?: Error) => void) =>
 export const userRoom = (userID: ObjectId | string) => `user:${userID.toString()}`;
 export const sessionRoom = (sid: string) => `session:${sid}`;
 
+// The sockets these Users have in the Campaign's room (whose name is the Campaign id): every Session each has open there.
+export const socketsInCampaignRoom = async (io: SocketIO, campaignID: string, userIDs: string[]) => {
+    if (userIDs.length === 0) {
+        return [];
+    }
+    const sockets = await io.in(userIDs.map(userRoom)).fetchSockets();
+    return sockets.filter(socket => socket.rooms.has(campaignID));
+};
+
 export const setUpSockets = (io: SocketIO) => {
     const socketsController = new SocketsController(io);
     io.use(authenticate);
@@ -83,7 +92,7 @@ export const setUpSockets = (io: SocketIO) => {
             io.in(campaignID).socketsLeave(campaignID);
             return;
         }
-        const kicked = (await io.in(userRoom(removal.playerID)).fetchSockets()).filter(s => s.rooms.has(campaignID));
+        const kicked = await socketsInCampaignRoom(io, campaignID, [removal.playerID]);
         kicked.forEach(s => {
             s.emit('kicked-from-campaign', { campaignID });
             s.leave(campaignID);
