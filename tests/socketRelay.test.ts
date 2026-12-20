@@ -185,6 +185,93 @@ describe('chat-message', () => {
     });
 });
 
+describe('chat-message contents', () => {
+    it("drops a roll result the sender made up for a message that rolls nothing", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGets = next(owner, 'chat-message');
+
+        player.emit('chat-message', message({ messageText: 'nat 20!', rollResult: { notation: 'd20', total: 20, splitRolls: [] } }));
+
+        expect(await ownerGets).not.toHaveProperty('rollResult');
+    });
+
+    it("rolls the dice itself, whatever roll result the sender claims", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGets = next(owner, 'chat-message');
+
+        player.emit('chat-message', message({ messageText: '/r 1d1', rollResult: { notation: '1d1', total: 20, splitRolls: [] } }));
+
+        expect((await ownerGets).rollResult).toMatchObject({ notation: '1d1', total: 1 });
+    });
+
+    it("drops language data the sender made up for a message that is not in a language", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGets = next(owner, 'chat-message');
+
+        player.emit('chat-message', message({ messageText: 'Mellon', langData: { name: 'elvish', originalMessage: 'I am the king' } }));
+
+        expect(await ownerGets).not.toHaveProperty('langData');
+    });
+
+    describe("the character a skill check names", () => {
+        let playersCharacterID: ObjectId;
+
+        beforeEach(async () => {
+            const characters = (await getCollection('characters'))!;
+            await characters.deleteMany({});
+            playersCharacterID = (await characters.insertOne({ name: 'Bramble Underhill', playerID })).insertedId;
+            const otherCharacterID = (await characters.insertOne({ name: 'Wick', playerID: otherPlayerID })).insertedId;
+            await (await getCollection('campaigns'))!.updateOne({ _id: new ObjectId(campaignID) }, { $set: {
+                players: [{ playerID, characterID: playersCharacterID }, { playerID: otherPlayerID, characterID: otherCharacterID }],
+            } });
+        });
+
+        const skillCheck = (characterName: string) => message({
+            messageText: '/r d20+2',
+            skillCheckInfo: { characterName, skillName: 'stealth', entityID: '', flag: '', diceAccent: 'roll-over', target: 0 },
+        });
+
+        it.each([
+            ["their own character's name", 'Bramble Underhill'],
+            ["their own character's first name", 'Bramble'],
+        ])("is kept when a Player sends %s", async (_, characterName) => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const ownerGets = next(owner, 'chat-message');
+
+            player.emit('chat-message', skillCheck(characterName));
+
+            expect((await ownerGets).skillCheckInfo).toMatchObject({ characterName, skillName: 'stealth' });
+        });
+
+        it.each([
+            ["another Player's character", 'Wick'],
+            ['a character that is not theirs', 'Strahd'],
+        ])("is left out when a Player names %s", async (_, characterName) => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const ownerGets = next(owner, 'chat-message');
+
+            player.emit('chat-message', skillCheck(characterName));
+
+            expect((await ownerGets).skillCheckInfo).toMatchObject({ characterName: '', skillName: 'stealth' });
+        });
+
+        it("is kept whatever it is when the Campaign Owner sends it, for their NPCs and monsters", async () => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const playerGets = next(player, 'chat-message');
+
+            owner.emit('chat-message', skillCheck('Strahd'));
+
+            expect((await playerGets).skillCheckInfo).toMatchObject({ characterName: 'Strahd' });
+        });
+    });
+});
+
 describe('change-character', () => {
     const character = { _id: new ObjectId().toString(), name: 'Bramble', playerID: playerID.toString() };
 

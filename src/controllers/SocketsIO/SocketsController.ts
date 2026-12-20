@@ -28,14 +28,19 @@ export default class SocketsController {
         this.langModule = new LangModule();
     }
 
-    // The Campaign's Owner and Players, by User id; null if there is no such Campaign.
-    private async getMembers(campaignID: unknown) {
+    // The Campaign with this id; null if there is no such Campaign.
+    private async getCampaign(campaignID: unknown) {
         if (typeof campaignID !== 'string' || !ObjectId.isValid(campaignID)) {
             return null;
         }
         const campaignsCollection = <Collection<Document>> await getCollection('campaigns');
-        const campaign = <Campaign | null> await campaignsCollection.findOne({ _id: new ObjectId(campaignID) });
-        if (!campaign) {
+        return <Campaign | null> await campaignsCollection.findOne({ _id: new ObjectId(campaignID) });
+    }
+
+    // The Campaign's Owner and Players, by User id; null if there is no such Campaign.
+    private async getMembers(campaignID: unknown) {
+        const campaign = await this.getCampaign(campaignID);
+        if (typeof campaignID !== 'string' || !campaign) {
             return null;
         }
 
@@ -107,6 +112,26 @@ export default class SocketsController {
         this.emitTo(receivers, 'delete-character', data?.characterID, data?.isNPC);
     }
 
+    // The character name a skill check may carry: any for the Campaign Owner, whose NPCs and monsters these are;
+    // for a Player only their own character's name (or its first word, as Cairn sheets send it), and otherwise none.
+    private async characterNameFor(sender: SocketUser, roomID: string, characterName: unknown) {
+        if (typeof characterName !== 'string' || characterName === '') {
+            return '';
+        }
+        const campaign = await this.getCampaign(roomID);
+        const senderID = sender._id.toString();
+        if (!campaign) {
+            return '';
+        }
+        if (campaign.owner.toString() === senderID) {
+            return characterName;
+        }
+        const characterID = campaign.players.find(player => player.playerID.toString() === senderID)?.characterID;
+        const character = characterID && await (<Collection<Document>> await getCollection('characters')).findOne({ _id: characterID });
+        const name = typeof character?.name === 'string' ? character.name : null;
+        return name !== null && (characterName === name || characterName === name.split(' ')[0]) ? characterName : '';
+    }
+
     // Puts the socket in the Campaign's room if its User is the Campaign Owner or a Player; events are addressed to people in that room.
     public async joinRoom(socket: Socket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
         const userID = (<SocketUser> socket.data.user)._id.toString();
@@ -147,6 +172,12 @@ export default class SocketsController {
         // the sender is whoever the token names; only their settings (how they look in the chat) come from the client
         const sender = <SocketUser> senderSocket.data.user;
         messageData.senderInfo = { ...messageData.senderInfo, _id: sender._id.toString(), username: sender.username };
+        // roll results and language data are the server's to work out from the text, below
+        delete messageData.rollResult;
+        delete messageData.langData;
+        if (messageData.skillCheckInfo) {
+            messageData.skillCheckInfo = { ...messageData.skillCheckInfo, characterName: await this.characterNameFor(sender, roomID, messageData.skillCheckInfo.characterName) };
+        }
 
         // handle rolling with regex - might want to refactor into some kind of command handler if more commands are needed
         if (/^\/roll\040|^\/r\040/.test(messageData.messageText)) {
