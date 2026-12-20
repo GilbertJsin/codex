@@ -1,6 +1,6 @@
 import { spawnSync } from 'child_process';
 import { createPrivateKey, generateKeyPairSync, KeyObject } from 'crypto';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { loadSigningKeys, rotateKeys } from '../src/util/signingKeys';
@@ -195,6 +195,27 @@ describe('rotating the signing keys', () => {
         expect(after.previous?.kid).toBe(before.current.kid);
         expect(after.all.map(k => k.kid)).not.toContain(RFC7638_THUMBPRINT);
         expect(after.all).toHaveLength(2);
+    });
+
+    it('keeps previous.pem when there is no current.pem to replace it', () => {
+        const dir = tempKeysDir();
+        writeKey(dir, 'previous.pem', RFC7638_JWK);
+
+        const result = rotateKeys(dir);
+
+        const after = loadSigningKeys(dir);
+        expect(after.previous?.kid).toBe(RFC7638_THUMBPRINT);
+        expect(result).toMatchObject({ current: after.current.kid, previous: RFC7638_THUMBPRINT });
+    });
+
+    it('leaves only current.pem and previous.pem behind', () => {
+        const dir = tempKeysDir();
+        loadSigningKeys(dir);
+
+        rotateKeys(dir);
+        rotateKeys(dir);
+
+        expect(readdirSync(dir).sort()).toEqual(['current.pem', 'previous.pem']);
     });
 
     it('warns when the dropped key stopped signing under 10 minutes ago', () => {

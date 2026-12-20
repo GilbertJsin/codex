@@ -59,10 +59,22 @@ const readKey = (dir: string, slot: KeySlot): SigningKey | undefined => {
     return { slot, kid: jwkThumbprint(publicKey), privateKey, publicKey };
 };
 
-const generateCurrentKey = (dir: string) => {
+const generateKeyPem = (): string => {
     const { privateKey } = generateKeyPairSync('rsa', { modulusLength: MODULUS_LENGTH });
+    return <string> privateKey.export({ type: 'pkcs8', format: 'pem' });
+};
+
+const generateCurrentKey = (dir: string) => {
     // 'wx' so an existing file is never overwritten.
-    writeFileSync(keyFile(dir, 'current'), privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' });
+    writeFileSync(keyFile(dir, 'current'), generateKeyPem(), { mode: 0o600, flag: 'wx' });
+};
+
+// Writes a temp file next to file, then renames it over file, so file is always either the old key or the new one.
+const replaceKeyFile = (file: string, pem: string | Buffer) => {
+    const temp = `${file}.tmp`;
+    rmSync(temp, { force: true });
+    writeFileSync(temp, pem, { mode: 0o600, flag: 'wx' });
+    renameSync(temp, file);
 };
 
 // Creates only the leaf directory: Node's recursive mkdir loops forever when a parent can't be
@@ -112,8 +124,9 @@ export interface Rotation {
     warning?: string,
 }
 
-// Drops previous.pem, renames current.pem to previous.pem and generates a new current.pem.
-// Codex reads KEYS_DIR only on start, so the rotation applies at the next restart.
+// Drops previous.pem, moves current.pem to previous.pem and generates a new current.pem.
+// Each step replaces a file in one rename, in an order that never leaves KEYS_DIR without current.pem;
+// previous.pem is only replaced when there is a current.pem to take its place. Codex reads KEYS_DIR only on start, so the rotation applies at the next restart.
 export const rotateKeys = (dir: string): Rotation => {
     ensureWritableDir(dir);
     const current = keyFile(dir, 'current');
@@ -128,9 +141,9 @@ export const rotateKeys = (dir: string): Rotation => {
         }
     }
 
-    rmSync(previous, { force: true });
-    if (existsSync(current)) renameSync(current, previous);
-    generateCurrentKey(dir);
+    const newKey = generateKeyPem();
+    if (existsSync(current)) replaceKeyFile(previous, readFileSync(current));
+    replaceKeyFile(current, newKey);
 
     const keys = loadSigningKeys(dir);
     return { current: keys.current.kid, previous: keys.previous?.kid, warning };
