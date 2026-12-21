@@ -1,5 +1,5 @@
 import express from 'express';
-import verifyToken from "../middleware/auth";
+import verifyToken, { verifyCodexOrTorchlitToken } from "../middleware/auth";
 import { loginLimiter } from '../middleware/apiLimiter';
 import DashboardController from '../controllers/Routes/UserAuth/DashboardController';
 import GetGameController from '../controllers/Routes/UserAuth/GetGameController';
@@ -18,9 +18,20 @@ import GetMonster from '../controllers/Routes/UserAuth/GetMonster';
 import GetSkelletonController from '../controllers/Routes/UserAuth/GetSkeletonController';
 import SignOutAllController from '../controllers/Routes/UserAuth/SignOutAllController';
 import ChangePasswordController from '../controllers/Routes/UserAuth/ChangePasswordController';
+import GetCampaignRoleController from '../controllers/Routes/UserAuth/GetCampaignRoleController';
+import GetMyCampaignsController from '../controllers/Routes/UserAuth/GetMyCampaignsController';
 
 const router = express.Router();
 
+
+// The only endpoints that also accept Torchlit's access tokens (docs/adr/0003).
+router.get("/api/campaigns/:id/role", verifyCodexOrTorchlitToken, async (req, res) => {
+    await new GetCampaignRoleController(req, res).handleRequest();
+});
+
+router.get("/api/my-campaigns", verifyCodexOrTorchlitToken, async (req, res) => {
+    await new GetMyCampaignsController(req, res).handleRequest();
+});
 
 router.get("/api/dashboard", verifyToken, async (req, res) => {
     await new DashboardController(req, res).handleRequest();

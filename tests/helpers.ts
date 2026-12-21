@@ -7,6 +7,7 @@ import { closeConnection, getCollection, setUpDB } from '../src/db/Mongo';
 import routes from '../src/routes/Routes';
 import adminRoutes from '../src/routes/AdminRoutes';
 import userRoutes from '../src/routes/UserRoutes';
+import oauthRoutes from '../src/routes/OAuthRoutes';
 import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
 
@@ -23,6 +24,7 @@ export const useTestDB = () => {
     beforeEach(async () => {
         await (await usersCollection()).deleteMany({});
         await (await getCollection('sessions'))!.deleteMany({});
+        await (await getCollection('authCodes'))!.deleteMany({});
     });
 
     afterAll(async () => {
@@ -71,9 +73,11 @@ export const verifyAccessToken = (token: string) =>
 export const buildApp = () => {
     const app = express();
     app.use(express.json());
+    app.use(express.urlencoded({ extended: true }));
     app.use(cookieParser());
     app.use('/', routes);
     app.use('/', userRoutes);
     app.use('/', adminRoutes);
+    app.use('/', oauthRoutes);
     return app;
 };

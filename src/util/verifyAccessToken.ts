@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { ObjectId } from "mongodb";
 import { UserJwt } from "../interfaces/UserJwt";
-import { ACCESS_TOKEN_AUDIENCE } from "./accessToken";
+import { AcceptedAudiences, CODEX_AUDIENCE } from "./accessToken";
 import { codexIssuer } from "./issuer";
 import { SIGNING_ALGORITHM, signingKeys } from "./signingKeys";
 
@@ -20,9 +20,9 @@ export interface VerifiedToken {
 }
 
 // The one place access tokens are checked, for the HTTP API and for sockets alike (docs/adr/0002):
-// only RS256, only a key Codex holds (found by kid), only Codex's iss and aud, and no clock tolerance.
-// Throws if the token is not valid.
-export const verifyAccessToken = (token: string): VerifiedToken => {
+// only RS256, only a key Codex holds (found by kid), only Codex's iss, only an aud in `audiences`
+// (Codex's own by default), and no clock tolerance. Throws if the token is not valid.
+export const verifyAccessToken = (token: string, audiences: AcceptedAudiences = [CODEX_AUDIENCE]): VerifiedToken => {
   const kid = jwt.decode(token, { complete: true })?.header.kid;
   const key = kid ? signingKeys().findByKid(kid) : undefined;
   if (! key) {
@@ -31,7 +31,7 @@ export const verifyAccessToken = (token: string): VerifiedToken => {
   const jwtObj = jwt.verify(token, key.publicKey, {
     algorithms: [SIGNING_ALGORITHM],
     issuer: codexIssuer(),
-    audience: ACCESS_TOKEN_AUDIENCE,
+    audience: audiences,
     clockTolerance: 0,
   });
   if (typeof jwtObj === "string") {

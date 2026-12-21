@@ -1,11 +1,13 @@
 <script lang="ts">
     import Dialog from '@smui/dialog';
     import axios from 'axios';
-    import { location, querystring, replace } from 'svelte-spa-router';
+    import { location, querystring } from 'svelte-spa-router';
     import { axiosPublic } from '../../axiosPublic';
     import { accessToken, mustChangePassword } from '../../stores';
     import { logoutUser } from '../../util/logout';
     import { MIN_PASSWORD_LENGTH } from '../../util/passwordPolicy';
+    import { continueAfterSignIn } from '../../returnPath';
+    import { browserNavigation } from '../../navigation';
     import SimpleButton from '../SimpleButton.svelte';
     import SimpleSnackbar from '../SimpleSnackbar.svelte';
     import SimpleTextfield from '../SimpleTextfield.svelte';
@@ -60,8 +62,9 @@
             const response = await axiosPublic.post('/auth/refresh-token');
             accessToken.set(response.data.accessToken);
             mustChangePassword.set(response.data.mustChangePassword === true);
-            // the dashboard guard sent the user back to /auth while they were blocked, so carry on to it now
-            if ($location === '/auth') replace(`/${$querystring ? `?${$querystring}` : ''}`);
+            // the dashboard guard sent the user back to /auth while they were blocked, so carry on to it now,
+            // or back to the Torchlit Sign-in that sent them to sign in
+            if ($location === '/auth') continueAfterSignIn($querystring, response.data.mustChangePassword === true, browserNavigation);
         }
         catch {
             // without a clean token the user is stuck behind the dialog, so start over from sign-in

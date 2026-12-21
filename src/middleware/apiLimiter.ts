@@ -27,3 +27,21 @@ export const loginLimiter = rateLimit({
     }
         
 });
+
+// For Torchlit's /api/auth/token and /api/auth/revoke. Every Torchlit request comes from Torchlit's one
+// backend IP, so only failed client authentication (401 invalid_client) counts: refreshes and failed grants
+// never do, and none of it spends the sign-in budget. Against guessing the client secret.
+export const clientAuthLimiter = rateLimit({
+	windowMs: 15 * 60 * 1000, // 15 minutes
+	max: 10, // Limit each IP to 10 failed client authentications per `window`
+	standardHeaders: true,
+	legacyHeaders: false,
+	skipSuccessfulRequests: true,
+	requestWasSuccessful: (request, response) => response.statusCode !== 401,
+	handler: (request, response, next, options) => {
+		logger.warn({ ip: request.ip, status: 429 }, `too many failed client authentications from ${request.ip}`);
+		// RFC 6749 section 5.2 has no rate limit error; temporarily_unavailable is its closest code
+		response.set('Cache-Control', 'no-store');
+		return response.status(options.statusCode).json({ error: 'temporarily_unavailable' });
+	}
+});
