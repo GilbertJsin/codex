@@ -92,6 +92,14 @@ _Avoid_: Undo, rollback
 Something attached to a creature that changes its rules numbers for a while, such as Bless, Rage, cover or a condition. It has a source, a target, what it changes and when it ends.
 _Avoid_: Effect, buff, status
 
+**Secret Roll**:
+A roll by the **Campaign Owner** that nobody else sees: no dice on the **Tabletop Display**; in combat, only its outcome, never its number, in the **Combat Feed**; outside combat, it reaches the **Campaign Owner** alone. Chosen roll by roll; off by default.
+_Avoid_: Hidden roll, GM roll, blind roll
+
+**Physical Roll**:
+A roll a **Player** throws with real dice and types in, which the game then uses as the roll. The **Campaign Owner** can turn these off for a **Campaign**.
+_Avoid_: Manual roll, real roll
+
 **Spell Animation**:
 The visual of a spell or projectile drawn over the map, such as a fireball's blast. It changes nothing in the rules.
 _Avoid_: Effect, spell effect
