@@ -34,6 +34,10 @@ _Avoid_: Sign-up, invite
 An ongoing tabletop game, run by one **Campaign Owner** and joined by **Players**.
 _Avoid_: Game, room
 
+**Tabletop Display**:
+A screen lying flat on the table that shows the battlemap to everyone seated around it, so physical miniatures can stand on it. It is a device the **Campaign Owner** sets up, not a **User**.
+_Avoid_: TV view, tabletop (on its own), player screen
+
 ## Access
 
 **Session**:
@@ -61,3 +65,25 @@ _Avoid_: Map app, VTT
 **Torchlit Sign-in**:
 A **User** signing in to **Torchlit** by being sent to Codex and back. It joins the device's existing **Session**, or the **User** signs in to Codex first if there is none. Passwords are only ever typed into Codex.
 _Avoid_: SSO, OAuth login
+
+## Combat
+
+**Combat Feed**:
+The running record of what happened in combat: who acted on whom, the roll total, the outcome and the damage dealt. Everyone at the table sees it, but it never reveals what the **Campaign Owner** keeps hidden, such as a monster's AC or HP.
+_Avoid_: Combat log, chat
+
+**Hold**:
+The **Campaign Owner**'s switch that keeps each combat result hidden until they confirm or override it. The dice are seen at once; the outcome waits. On by default.
+_Avoid_: Pause, fudge mode
+
+**Reverse**:
+The **Campaign Owner** undoing the most recent confirmed action, putting back everything it changed. Only the latest action can be reversed, never an older one.
+_Avoid_: Undo, rollback
+
+**Modifier**:
+Something attached to a creature that changes its rules numbers for a while, such as Bless, Rage, cover or a condition. It has a source, a target, what it changes and when it ends.
+_Avoid_: Effect, buff, status
+
+**Spell Animation**:
+The visual of a spell or projectile drawn over the map, such as a fireball's blast. It changes nothing in the rules.
+_Avoid_: Effect, spell effect
