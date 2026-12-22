@@ -39,8 +39,24 @@ A screen lying flat on the table that shows the battlemap to everyone seated aro
 _Avoid_: TV view, tabletop (on its own), player screen
 
 **Miniature**:
-A character's or monster's figure on the battlemap. On the **Tabletop Display** it is a physical figure standing on its **Base**; on the **Campaign Owner**'s and **Players**' screens it is shown as its portrait.
+A character's or monster's figure on one battlemap. The same creature on another battlemap is another **Miniature**. On the **Tabletop Display** it is a physical figure standing on its **Base**; on the **Campaign Owner**'s and **Players**' screens it is shown as its portrait. Only the **Campaign Owner** places or removes one, except a **Player** placing their own **Summon**.
 _Avoid_: Token, pog, standee
+
+**Hidden**:
+A **Miniature** the **Campaign Owner** has kept off the **Tabletop Display** and the **Players**' screens, even where the fog is cleared. Separate from fog, which hides whatever stands under it.
+_Avoid_: Invisible, secret
+
+**Controller**:
+Whoever may move a **Miniature** and act for its creature: always the **Campaign Owner**, plus at most one **Player**. A **Player** controls their own character's **Miniatures**, and any **Companion**, **Summon** or other creature the **Campaign Owner** hands them.
+_Avoid_: Owner, driver
+
+**Companion**:
+A lasting creature that belongs to a **Player**'s character, such as a familiar or a steed, keeping its own rules numbers from battlemap to battlemap and session to session. That **Player** is its **Controller**.
+_Avoid_: Pet, summon, minion
+
+**Summon**:
+A temporary creature brought by a **Player**'s spell, placed by that **Player** within the spell's range, and gone when the spell ends or it drops to 0 hit points. The caster's **Player** is its **Controller**.
+_Avoid_: Companion, conjuration, minion
 
 **Base**:
 The disc drawn on the **Tabletop Display** under a **Miniature**, marking the square the game holds it on. Spells, attacks and **Spell Animations** go by the **Base**, never by where the physical figure actually stands. Moving a **Miniature** moves its **Base** on a screen, and the physical figure is then moved onto it by hand.
