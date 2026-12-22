@@ -35,8 +35,16 @@ An ongoing tabletop game, run by one **Campaign Owner** and joined by **Players*
 _Avoid_: Game, room
 
 **Tabletop Display**:
-A screen lying flat on the table that shows the battlemap to everyone seated around it, so physical miniatures can stand on it. It is a device the **Campaign Owner** sets up, not a **User**.
+A screen lying flat on the table that shows the battlemap to everyone seated around it, so physical **Miniatures** can stand on their **Bases**. It is a device the **Campaign Owner** sets up, not a **User**.
 _Avoid_: TV view, tabletop (on its own), player screen
+
+**Miniature**:
+A character's or monster's figure on the battlemap. On the **Tabletop Display** it is a physical figure standing on its **Base**; on the **Campaign Owner**'s and **Players**' screens it is shown as its portrait.
+_Avoid_: Token, pog, standee
+
+**Base**:
+The disc drawn on the **Tabletop Display** under a **Miniature**, marking the square the game holds it on. Spells, attacks and **Spell Animations** go by the **Base**, never by where the physical figure actually stands. Moving a **Miniature** moves its **Base** on a screen, and the physical figure is then moved onto it by hand.
+_Avoid_: Token, marker, footprint
 
 ## Access
 
