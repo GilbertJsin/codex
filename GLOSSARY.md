@@ -35,7 +35,7 @@ An ongoing tabletop game, run by one **Campaign Owner** and joined by **Players*
 _Avoid_: Game, room
 
 **Tabletop Display**:
-A screen lying flat on the table that shows the battlemap to everyone seated around it, so physical **Miniatures** can stand on their **Bases**. It is a device the **Campaign Owner** sets up, not a **User**.
+A screen lying flat on the table that shows the battlemap to everyone seated around it, so physical **Miniatures** can stand on their **Bases**. It is a second screen of the **Campaign Owner**'s own computer, opened from their **Session**, but it only ever shows what **Players** may see.
 _Avoid_: TV view, tabletop (on its own), player screen
 
 **Miniature**:
