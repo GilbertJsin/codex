@@ -38,6 +38,10 @@ _Avoid_: Game, room
 A screen lying flat on the table that shows the battlemap to everyone seated around it, so physical **Miniatures** can stand on their **Bases**. It is a second screen of the **Campaign Owner**'s own computer, opened from their **Session**, but it only ever shows what **Players** may see.
 _Avoid_: TV view, tabletop (on its own), player screen
 
+**Send**:
+The **Campaign Owner** putting what they have prepared, either the fog or the part of the battlemap in view, onto the **Tabletop Display**. Until then nobody else sees any of it. Fog and view are sent separately.
+_Avoid_: Publish, push, go live
+
 **Miniature**:
 A character's or monster's figure on one battlemap. The same creature on another battlemap is another **Miniature**. On the **Tabletop Display** it is a physical figure standing on its **Base**; on the **Campaign Owner**'s and **Players**' screens it is shown as its portrait. Only the **Campaign Owner** places or removes one, except a **Player** placing their own **Summon**.
 _Avoid_: Token, pog, standee
@@ -107,6 +111,14 @@ _Avoid_: Undo, rollback
 **Modifier**:
 Something attached to a creature that changes its rules numbers for a while, such as Bless, Rage, cover or a condition. It has a source, a target, what it changes and when it ends.
 _Avoid_: Effect, buff, status
+
+**Library**:
+The spells, monsters, weapons, armor and **Modifiers** that combat can draw on: the free D&D rules content that comes with the app, plus whatever a **Campaign Owner** has added. Only a **Campaign Owner** adds to it, and what they add can be used in all their **Campaigns**.
+_Avoid_: Compendium, database, SRD (for the whole of it)
+
+**Rules Version**:
+Which edition of the D&D 5e rules, 2014 or 2024, a **Library** entry is written for. Each **Campaign** has a default one, but can use entries from the other.
+_Avoid_: Edition, ruleset
 
 **Secret Roll**:
 A roll by the **Campaign Owner** that nobody else sees: no dice on the **Tabletop Display**; in combat, only its outcome, never its number, in the **Combat Feed**; outside combat, it reaches the **Campaign Owner** alone. Chosen roll by roll; off by default.
