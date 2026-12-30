@@ -1,8 +1,10 @@
 import { ObjectId } from "mongodb";
 import SocketsController from "./controllers/SocketsIO/SocketsController";
+import TableController, { TableIO, TableSocket } from "./controllers/SocketsIO/TableController";
 import SocketIO, { CodexSocket, dataOf, SocketUser } from "./interfaces/SocketIO";
 import logger from "./logger";
 import { onCampaignRemoval } from "./services/campaignRemovals";
+import { onMapRemoval } from "./services/mapRemovals";
 import { sessionExists } from "./services/sessions";
 import { onSessionsEnded } from "./services/sessionsEnded";
 import { verifyAccessToken } from "./util/verifyAccessToken";
@@ -75,6 +77,8 @@ export const socketsInCampaignRoom = async (io: SocketIO, campaignID: string, us
 
 export const setUpSockets = (io: SocketIO) => {
     const socketsController = new SocketsController(io);
+    // the same server, seen with the table events' types
+    const tableController = new TableController(<TableIO> <unknown> io);
     io.use(authenticate);
 
     // A Session's sockets end with it. The client does not reconnect after a server-side disconnect.
@@ -99,6 +103,9 @@ export const setUpSockets = (io: SocketIO) => {
         });
     });
 
+    onCampaignRemoval(removal => tableController.peopleRemoved(removal));
+    onMapRemoval(({ campaignID, mapID }) => tableController.mapRemoved(campaignID, mapID));
+
     io.on("connection", (socket) => {
         const { user, exp } = dataOf(socket);
         socket.join(userRoom(user._id));
@@ -115,6 +122,8 @@ export const setUpSockets = (io: SocketIO) => {
             socket.disconnect(true);
         }, exp * 1000 - Date.now());
         socket.on('disconnect', () => clearTimeout(expiry));
+
+        tableController.listen(<TableSocket> <unknown> socket);
 
         socket.on('join-room', (data, ack) => {
             socketsController.joinRoom(socket, data, typeof ack === 'function' ? ack : () => {});

@@ -29,7 +29,7 @@ export type Result<T> =
     | { kind: 'refused', code: string, maxBytes?: number }
     | { kind: 'error' };
 
-type Refreshed = 'refreshed' | 'sign-in' | 'error';
+export type Refreshed = 'refreshed' | 'sign-in' | 'error';
 
 export const createApi = (fetch: Fetch) => {
     let accessToken: string | null = null;
@@ -86,6 +86,9 @@ export const createApi = (fetch: Fetch) => {
     };
 
     return {
+        // for the live connection, which sends the token current at each connect
+        accessToken: () => accessToken,
+        refresh: () => refresh().catch((): Refreshed => 'error'),
         get: <T>(url: string) => request<T>(url, { method: 'GET' }),
         patch: <T>(url: string, body: object) =>
             request<T>(url, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),

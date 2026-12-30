@@ -1,6 +1,7 @@
 import { Server, Socket } from "socket.io";
 import { DefaultEventsMap } from "socket.io/dist/typed-events";
 import { TokenUser } from "../util/verifyAccessToken";
+import { TableChannel } from "./TableEvents";
 
 // The User on socket.data.user: who the socket's access token names, and the Session it was issued to.
 export type SocketUser = Required<Pick<TokenUser, '_id' | 'username' | 'sid'>>;
@@ -10,6 +11,8 @@ export interface SocketData {
     user: SocketUser,
     // when the access token expires, in seconds since the epoch
     exp: number,
+    // the Campaign's table channel it has joined, if any (TableController.ts)
+    table?: { campaignID: string, channel: TableChannel },
 }
 
 type SocketIO = Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;

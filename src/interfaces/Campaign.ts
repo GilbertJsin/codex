@@ -13,6 +13,8 @@ export default interface Campaign {
     owner: ObjectId,
     players: PlayerInfo[],
     invite?: ObjectId,
+    // the map shown at the table (services/maps.ts)
+    shownMapID?: ObjectId,
     npcs: ObjectId[],
     monsters: ObjectId[]
 }
