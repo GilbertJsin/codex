@@ -41,7 +41,7 @@ export const insertUser = async (username: string, extra: Document = {}) => {
     const { insertedId } = await users.insertOne({
         username,
         password: 'hashed',
-        settings: { pfpID: 'cat', pfpColor: '#000000' },
+        settings: { pfpID: 'cat', pfpColor: '000000' },
         campaigns: [],
         characters: [],
         ...extra,

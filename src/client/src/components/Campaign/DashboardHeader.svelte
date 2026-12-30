@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { safePfpColor } from '../../pfpColor';
     import ANIMALS from "../../enum/SVGAnimals";
     import { user } from "../../stores";
     import ThemeSwitcher from "./ThemeSwitcher.svelte";
@@ -11,7 +12,7 @@
 <header>
     <ThemeSwitcher></ThemeSwitcher>
     <user-tag on:click={() => {openSettings = true}} on:keyup={() => {}}>
-        <pfp style="background-color: #{$user.settings.pfpColor};">
+        <pfp style="background-color: #{safePfpColor($user.settings.pfpColor)};">
             {@html `${ANIMALS[$user.settings.pfpID] ?? ANIMALS['default']}`}
         </pfp>
         <h3>{$user.username}</h3>

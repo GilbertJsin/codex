@@ -6,7 +6,7 @@ import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
 import { setUpSockets } from '../src/sockets';
 import { getCollection } from '../src/db/Mongo';
 import MESSAGE_MODES from '../src/enum/MESSAGE_MODES';
-import { makeSocketToken, useTestDB } from './helpers';
+import { insertUser, makeSocketToken, useTestDB, usersCollection } from './helpers';
 
 useTestDB();
 
@@ -89,7 +89,7 @@ const next = (client: ClientSocket, event: string) => new Promise<any>(resolve =
 const settle = () => new Promise(resolve => setTimeout(resolve, 150));
 
 const message = (overrides: object = {}) => ({
-    senderInfo: { _id: playerID.toString(), username: 'player', settings: { pfpID: 'cat', pfpColor: '#000000' } },
+    senderInfo: { _id: playerID.toString(), username: 'player', settings: { pfpID: 'cat', pfpColor: '000000' } },
     messageText: 'hello',
     gameID: campaignID,
     messageMode: MESSAGE_MODES.PUBLIC,
@@ -132,9 +132,72 @@ describe('chat-message', () => {
         const player = await joined(playerID);
         const ownerGets = next(owner, 'chat-message');
 
-        player.emit('chat-message', message({ senderInfo: { _id: ownerID.toString(), username: 'owner', settings: { pfpID: 'cat', pfpColor: '#000000' } } }));
+        player.emit('chat-message', message({ senderInfo: { _id: ownerID.toString(), username: 'owner', settings: { pfpID: 'cat', pfpColor: '000000' } } }));
 
-        expect((await ownerGets).senderInfo).toEqual({ _id: playerID.toString(), username: 'player', settings: { pfpID: 'cat', pfpColor: '#000000' } });
+        expect((await ownerGets).senderInfo).toMatchObject({ _id: playerID.toString(), username: 'player' });
+    });
+
+    describe("the sender's settings", () => {
+        const claimed = { _id: playerID.toString(), username: 'player', settings: { pfpID: 'dragon', pfpColor: 'ff0000' } };
+
+        const storeSettings = async (settings: unknown) =>
+            (await usersCollection()).updateOne({ _id: playerID }, { $set: { settings } });
+
+        beforeEach(async () => {
+            await insertUser('player', { _id: playerID, settings: { pfpID: 'bear', pfpColor: '1a2b3c' } });
+        });
+
+        it("are the stored ones, whatever the message claims", async () => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const ownerGets = next(owner, 'chat-message');
+
+            player.emit('chat-message', message({ senderInfo: claimed }));
+
+            expect((await ownerGets).senderInfo.settings).toEqual({ pfpID: 'bear', pfpColor: '1a2b3c' });
+        });
+
+        it("show a change made while connected in later messages", async () => {
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const first = next(owner, 'chat-message');
+            player.emit('chat-message', message());
+            await first;
+
+            await storeSettings({ pfpID: 'whale', pfpColor: 'ABCDEF' });
+            const second = next(owner, 'chat-message');
+            player.emit('chat-message', message());
+
+            expect((await second).senderInfo.settings).toEqual({ pfpID: 'whale', pfpColor: 'ABCDEF' });
+        });
+
+        it.each<[string, unknown]>([
+            ['CSS after the colour', 'ff0000; position: fixed; inset: 0'],
+            ['a trailing newline', 'ff0000\n'],
+            ['a leading #, which clients add themselves', '#ff0000'],
+            ['too few digits', 'ff000'],
+            ['no text at all', { $ne: null }],
+        ])("have the fallback colour when the stored one is not a hex colour: %s", async (_, pfpColor) => {
+            await storeSettings({ pfpID: 'bear', pfpColor });
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const ownerGets = next(owner, 'chat-message');
+
+            player.emit('chat-message', message({ senderInfo: claimed }));
+
+            expect((await ownerGets).senderInfo.settings).toEqual({ pfpID: 'bear', pfpColor: '808080' });
+        });
+
+        it("are the default picture and the fallback colour when none are stored", async () => {
+            await (await usersCollection()).updateOne({ _id: playerID }, { $unset: { settings: '' } });
+            const owner = await joined(ownerID);
+            const player = await joined(playerID);
+            const ownerGets = next(owner, 'chat-message');
+
+            player.emit('chat-message', message({ senderInfo: claimed }));
+
+            expect((await ownerGets).senderInfo.settings).toEqual({ pfpID: 'default', pfpColor: '808080' });
+        });
     });
 
     it("whispers to every socket of the Campaign Owner in the room and the sender, and nobody else", async () => {
