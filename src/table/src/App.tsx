@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import DmScreen from './DmScreen';
 import { parseRoute, signInUrl } from './route';
-import { createSession, type Result } from './session';
-import TabletopScreen from './TabletopScreen';
+import { createApi, type Result } from './api';
+import TabletopDisplay from './TabletopDisplay';
 
 interface Table {
     name: string;
 }
 
-const session = createSession((url, init) => fetch(url, init));
+const api = createApi((url, init) => fetch(url, init));
 const route = parseRoute(window.location.pathname);
 
 const App = () => {
@@ -17,7 +17,7 @@ const App = () => {
     useEffect(() => {
         if (!route) return;
         let ignore = false;
-        session.get<Table>(`/api/table/${route.campaignID}`).then((result) => {
+        api.get<Table>(`/api/table/${route.campaignID}`).then((result) => {
             if (ignore) return;
             // replace, so Back doesn't land here again and bounce to sign-in
             if (result.kind === 'sign-in') window.location.replace(signInUrl(route));
@@ -30,7 +30,7 @@ const App = () => {
     if (table.kind === 'error') return <p className="message">Something went wrong. Reload to try again.</p>;
     if (table.kind !== 'ok' || !route) return <p className="message">This page is not available.</p>;
 
-    return route.screen === 'dm' ? <DmScreen name={table.data.name} /> : <TabletopScreen />;
+    return route.screen === 'dm' ? <DmScreen name={table.data.name} /> : <TabletopDisplay />;
 };
 
 export default App;

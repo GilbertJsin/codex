@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { parseRoute } from './src/route';
 
 const SERVER = 'http://localhost:3000';
 
@@ -8,7 +9,7 @@ const tableScreens = (): Plugin => ({
     name: 'table-screens',
     configureServer: (server) => {
         server.middlewares.use((req, _res, next) => {
-            if (/^\/(dm|tabletop)\//.test(req.url ?? '')) req.url = '/table/';
+            if (parseRoute((req.url ?? '').split('?')[0])) req.url = '/table/';
             next();
         });
     },

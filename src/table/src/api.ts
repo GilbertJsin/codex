@@ -1,4 +1,4 @@
-// The table screens' side of the device's Session, kept free of React and the browser so it can be tested.
+// Requests to Codex's API on the device's existing Session, kept free of React and the browser so it can be tested.
 // The access token lives only in this closure: it comes from the refresh cookie, which scripts can't read.
 
 export interface HttpResponse {
@@ -17,7 +17,7 @@ export type Result<T> =
 
 type Refreshed = 'refreshed' | 'sign-in' | 'error';
 
-export const createSession = (fetch: Fetch) => {
+export const createApi = (fetch: Fetch) => {
     let accessToken: string | null = null;
     let refreshing: Promise<Refreshed> | null = null;
 

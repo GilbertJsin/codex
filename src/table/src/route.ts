@@ -3,6 +3,7 @@ export interface TableRoute {
     campaignID: string;
 }
 
+// A new screen also needs its path in src/routes/TableRoutes.ts and src/client/src/returnPath.ts.
 const TABLE_PATH = /^\/(dm|tabletop)\/([0-9a-f]{24})\/?$/;
 
 export const parseRoute = (pathname: string): TableRoute | null => {

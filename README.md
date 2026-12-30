@@ -66,7 +66,7 @@ You can also run your own local MongoDB instance and run Codex like this (Node 1
 ### Table screens
 The Campaign Owner's screen (`/dm/<campaign id>`) and the Tabletop Display (`/tabletop/<campaign id>`) are a separate React front end in `src/table`, built with Vite (see `docs/adr/0004-one-app-with-react-table-screens.md`). It has its own `package.json` and `yarn.lock`, and works on Node 18. Only the Campaign Owner can open either one, from the "Open table" link on a D&D 5E Campaign's screen. They use the device's existing Session, and send the User to the Codex sign-in page and back if there is none.
 
-- **Build:** `yarn build-table` installs its packages and builds it into `src/table/dist`, which the server serves on port `3000`. `yarn build-prod` includes it, and so does the production image, which runs `build-prod` when it starts.
+- **Build:** `yarn build-table` installs its packages and builds it into `src/table/dist`, which the server serves on port `3000`. `yarn build-prod` includes it, and so does the production image, which runs `build-prod` when it starts, and `yarn run-stack-dev`. The Docker dev setup and `yarn server-dev` on its own don't, so run it once there before using "Open table".
 - **Develop:** run `yarn install` in `src/table` once, then `yarn dev-table` in the repo root with the server already running on port `3000` (Docker or not). Open `http://localhost:5173/dm/<campaign id>`: changes to `src/table` show at once, and everything else, including `/api`, `/socket.io` and the sign-in page, is passed on to the server. The sign-in page needs the Svelte client to be built (`yarn build-client`).
 
 

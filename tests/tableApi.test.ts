@@ -1,4 +1,4 @@
-import { createSession, HttpResponse } from '../src/table/src/session';
+import { createApi, HttpResponse } from '../src/table/src/api';
 
 const reply = (status: number, body: unknown = {}): HttpResponse => ({ status, json: async () => body });
 
@@ -33,35 +33,35 @@ describe('the table screens on the existing Session', () => {
     it('gets an access token from the refresh cookie on load, then the data', async () => {
         const codex = fakeCodex();
 
-        expect(await createSession(codex.fetch).get('/api/table/1')).toEqual({ kind: 'ok', data: { name: 'Vault' } });
+        expect(await createApi(codex.fetch).get('/api/table/1')).toEqual({ kind: 'ok', data: { name: 'Vault' } });
         expect(codex.calls).toEqual([REFRESH, GET]);
     });
 
     it('keeps using the access token while it is valid', async () => {
         const codex = fakeCodex();
-        const session = createSession(codex.fetch);
+        const api = createApi(codex.fetch);
 
-        await session.get('/api/table/1');
-        await session.get('/api/table/1');
+        await api.get('/api/table/1');
+        await api.get('/api/table/1');
 
         expect(codex.calls).toEqual([REFRESH, GET, GET]);
     });
 
     it('refreshes an expired access token and still gets the data', async () => {
         const codex = fakeCodex();
-        const session = createSession(codex.fetch);
-        await session.get('/api/table/1');
+        const api = createApi(codex.fetch);
+        await api.get('/api/table/1');
         codex.expireToken();
 
-        expect(await session.get('/api/table/1')).toEqual({ kind: 'ok', data: { name: 'Vault' } });
+        expect(await api.get('/api/table/1')).toEqual({ kind: 'ok', data: { name: 'Vault' } });
         expect(codex.calls).toEqual([REFRESH, GET, GET, REFRESH, GET]);
     });
 
     it('refreshes once for requests made at the same time', async () => {
         const codex = fakeCodex();
-        const session = createSession(codex.fetch);
+        const api = createApi(codex.fetch);
 
-        const results = await Promise.all([session.get('/api/table/1'), session.get('/api/table/1')]);
+        const results = await Promise.all([api.get('/api/table/1'), api.get('/api/table/1')]);
 
         expect(results.map(result => result.kind)).toEqual(['ok', 'ok']);
         expect(codex.calls.filter(call => call === REFRESH)).toHaveLength(1);
@@ -70,21 +70,21 @@ describe('the table screens on the existing Session', () => {
     it('asks for sign-in when there is no Session', async () => {
         const codex = fakeCodex({ refresh: () => reply(401) });
 
-        expect(await createSession(codex.fetch).get('/api/table/1')).toEqual({ kind: 'sign-in' });
+        expect(await createApi(codex.fetch).get('/api/table/1')).toEqual({ kind: 'sign-in' });
         expect(codex.calls).toEqual([REFRESH]);
     });
 
     it('asks for sign-in, which has the forced Password Change, for a Temporary Password', async () => {
         const codex = fakeCodex({ refresh: () => reply(200, { accessToken: 'flagged', mustChangePassword: true }) });
 
-        expect(await createSession(codex.fetch).get('/api/table/1')).toEqual({ kind: 'sign-in' });
+        expect(await createApi(codex.fetch).get('/api/table/1')).toEqual({ kind: 'sign-in' });
         expect(codex.calls).toEqual([REFRESH]);
     });
 
     it('says not available when Codex does', async () => {
         const codex = fakeCodex({ data: () => reply(404, { code: 'not_available' }) });
 
-        expect(await createSession(codex.fetch).get('/api/table/1')).toEqual({ kind: 'not-available' });
+        expect(await createApi(codex.fetch).get('/api/table/1')).toEqual({ kind: 'not-available' });
     });
 
     // sending the User to sign in would bounce them straight back, over and over
@@ -93,12 +93,12 @@ describe('the table screens on the existing Session', () => {
         ['the request fails on the server', { data: () => reply(500) }],
         ['a fresh access token is still refused', { data: () => reply(401) }],
     ])('reports an error, not a sign-in, when %s', async (_, options) => {
-        expect(await createSession(fakeCodex(options).fetch).get('/api/table/1')).toEqual({ kind: 'error' });
+        expect(await createApi(fakeCodex(options).fetch).get('/api/table/1')).toEqual({ kind: 'error' });
     });
 
     it('reports an error when Codex cannot be reached', async () => {
         const unreachable = async () => { throw new TypeError('Failed to fetch'); };
 
-        expect(await createSession(unreachable).get('/api/table/1')).toEqual({ kind: 'error' });
+        expect(await createApi(unreachable).get('/api/table/1')).toEqual({ kind: 'error' });
     });
 });

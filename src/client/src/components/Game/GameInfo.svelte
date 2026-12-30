@@ -26,7 +26,7 @@
         return tab.access === 'any' || tab.access === accessGroup;
     }
 
-    // the table screens are for D&D 5E only, and only the Campaign Owner may open them (the server checks too)
+    // offered for D&D 5E only; the server checks that whoever opens it is the Campaign Owner
     $: canOpenTable = gameData.system === 'D&D 5E' && $user?._id === gameData.owner;
 
     $: gameTabs = GAME_SYSTEMS[gameData.system]?.gameTabs?.filter(tab => filterTabs(tab)) ?? [];
