@@ -78,6 +78,10 @@ export const setShownMap = async (campaignID: ObjectId, mapID: ObjectId): Promis
     return map;
 };
 
+export const clearShownMap = async (campaignID: ObjectId): Promise<void> => {
+    await (await campaignsCollection()).updateOne({ _id: campaignID }, { $unset: { shownMapID: '' } });
+};
+
 // Shows no map any more, if this is the one shown. False if it isn't.
 export const unsetShownMap = async (campaignID: ObjectId, mapID: ObjectId): Promise<boolean> =>
     (await (await campaignsCollection()).updateOne({ _id: campaignID, shownMapID: mapID }, { $unset: { shownMapID: '' } })).modifiedCount > 0;

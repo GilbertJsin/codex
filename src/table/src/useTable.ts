@@ -21,7 +21,7 @@ export const useTable = <Channel extends TableChannel>(
         return () => table.close();
     }, [channel, campaignID, api, onEnded]);
 
-    const showMap = useCallback(async (mapID: string) => await connection.current?.showMap(mapID) ?? false, []);
+    const showMap = useCallback(async (mapID: string | null) => await connection.current?.showMap(mapID) ?? false, []);
 
     return { ...view, showMap };
 };

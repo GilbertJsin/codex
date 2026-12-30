@@ -86,6 +86,19 @@ describe('show-map', () => {
         ]);
     });
 
+    it('with no map stops showing any, and that is saved', async () => {
+        const [dm, tv, phone] = [await owner(), await display(), await player()];
+        await dm.ask('show-map', { mapID: table.crypt });
+
+        expect(await dm.ask('show-map', { mapID: null })).toEqual({ ok: true });
+        await until(() => tv.facts.length === 2 && phone.facts.length === 2);
+
+        expect(tv.facts[1]).toEqual(['map-shown', { seq: 2, state: { shownMap: null } }]);
+        expect(phone.facts[1]).toEqual(['map-shown', { seq: 2, state: { shownMap: null } }]);
+        expect(await dm.ask('get-snapshot')).toMatchObject({ snapshot: { state: { shownMap: null } } });
+        expect(await tv.ask('show-map', { mapID: null })).toEqual({ ok: false, code: 'not_allowed' });
+    });
+
     it('is refused on the Display and Players channels, and before joining any, and changes nothing', async () => {
         const [tv, phone] = [await display(), await player()];
         const nowhere = await table.connected(table.ownerID);
@@ -106,6 +119,7 @@ describe('show-map', () => {
         expect(await dm.ask('show-map', { mapID: new ObjectId().toString() })).toEqual({ ok: false, code: 'no_such_map' });
         expect(await dm.ask('show-map', { mapID: { $ne: null } })).toEqual({ ok: false, code: 'invalid_request' });
         expect(await dm.ask('show-map', null)).toEqual({ ok: false, code: 'invalid_request' });
+        expect(await dm.ask('show-map', {})).toEqual({ ok: false, code: 'invalid_request' });
         expect(dm.facts).toEqual([]);
     });
 

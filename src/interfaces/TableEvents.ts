@@ -53,8 +53,8 @@ type Request<Data, Given = {}> = (data: Data, ack: (answer: TableAnswer<Given>) 
 export interface TableRequests {
     'join-table': Request<{ campaignID: string, channel: TableChannel }>,
     'get-snapshot': Request<{}, { snapshot: TableSnapshot<PlayersTable | OwnerTable> }>,
-    // the Campaign Owner's only
-    'show-map': Request<{ mapID: string }>,
+    // the Campaign Owner's only; null to show no map any more
+    'show-map': Request<{ mapID: string | null }>,
 }
 
 // Every fact has its channel's next number: a number skipped is a fact missed, and get-snapshot catches up.

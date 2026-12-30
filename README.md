@@ -69,7 +69,7 @@ You can also run your own local MongoDB instance and run Codex like this (Node 1
 ### Table screens
 The Campaign Owner's screen (`/dm/<campaign id>`) and the Tabletop Display (`/tabletop/<campaign id>`) are a separate React front end in `src/table`, built with Vite (see `docs/adr/0004-one-app-with-react-table-screens.md`). It has its own `package.json` and `yarn.lock`, and works on Node 18. Only the Campaign Owner can open either one, from the "Open table" link on a D&D 5E Campaign's screen. They use the device's existing Session, and send the User to the Codex sign-in page and back if there is none.
 
-To use the TV as the Tabletop Display, set it to extend the desktop rather than mirror it. Press **Open Tabletop Display** on the Campaign Owner's screen, drag the new window to the TV and click it once to make it full screen. **Show** on a map puts it there. The browser only keeps the TV awake when Codex is opened over HTTPS or on `localhost`; otherwise turn off sleep on the computer.
+To use the TV as the Tabletop Display, set it to extend the desktop rather than mirror it. Press **Open Tabletop Display** on the Campaign Owner's screen, drag the new window to the TV and click it once to make it full screen. **Show** on a map puts it there, and **Stop showing** leaves the TV black. The browser only keeps the TV awake when Codex is opened over HTTPS or on `localhost`; otherwise turn off sleep on the computer.
 
 Both screens are kept up to date over Socket.IO by the table events (see `docs/adr/0005-table-events-cut-per-audience-with-snapshots.md`), whose types are in `src/interfaces/TableEvents.ts` for the server and the front end alike.
 

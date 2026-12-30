@@ -21,8 +21,8 @@ interface Props {
     // the one on the Tabletop Display
     shownMapID: string | null;
     canShow: boolean;
-    // false if it could not be shown
-    showMap: (mapID: string) => Promise<boolean>;
+    // null to show no map any more; false if it could not be done
+    showMap: (mapID: string | null) => Promise<boolean>;
 }
 
 // As in src/util/mapFields.ts.
@@ -113,6 +113,11 @@ const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Pr
         if (!await showMap(map.id)) setProblem(`Could not show ${map.name}. Try again.`);
     };
 
+    const stopShowing = async (map: CampaignMap) => {
+        setProblem(null);
+        if (!await showMap(null)) setProblem(`Could not stop showing ${map.name}. Try again.`);
+    };
+
     return (
         <section className="maps" aria-label="Maps">
             <h2>Maps</h2>
@@ -145,9 +150,15 @@ const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Pr
                                 <option value="to-scale">To scale</option>
                                 <option value="fit-to-screen">Fit to screen</option>
                             </select>
-                            <button type="button" aria-label={`Show ${map.name}`} disabled={!canShow || map.id === shownMapID} onClick={() => show(map)}>
-                                {map.id === shownMapID ? 'Shown' : 'Show'}
-                            </button>
+                            {map.id === shownMapID ? (
+                                <button type="button" aria-label={`Stop showing ${map.name}`} disabled={!canShow} onClick={() => stopShowing(map)}>
+                                    Stop showing
+                                </button>
+                            ) : (
+                                <button type="button" aria-label={`Show ${map.name}`} disabled={!canShow} onClick={() => show(map)}>
+                                    Show
+                                </button>
+                            )}
                             <button type="button" aria-label={`Delete ${map.name}`} onClick={() => remove(map)}>Delete</button>
                         </div>
                     </li>

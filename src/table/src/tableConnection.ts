@@ -162,8 +162,8 @@ export const connectTable = <Channel extends TableChannel>(
 
     return {
         close,
-        // The Campaign Owner's only. True once the map is shown.
-        showMap: (mapID: string) => new Promise<boolean>((resolve) => {
+        // The Campaign Owner's only; null to show no map any more. True once it is done.
+        showMap: (mapID: string | null) => new Promise<boolean>((resolve) => {
             socket.timeout(ANSWER_WITHIN).emit('show-map', { mapID }, (error, answer) => resolve(!error && answer.ok));
         }),
     };

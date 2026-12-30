@@ -8,7 +8,7 @@ import { dataOf, SocketData } from "../../interfaces/SocketIO";
 import { OwnerTable, PlayersTable, TableAnswer, TableChannel, TableFacts, TableNotices, TableRequests, TableSnapshot } from "../../interfaces/TableEvents";
 import logger from "../../logger";
 import { CampaignRemoval } from "../../services/campaignRemovals";
-import { findShownMap, setShownMap, unsetShownMap } from "../../services/maps";
+import { clearShownMap, findShownMap, setShownMap, unsetShownMap } from "../../services/maps";
 import { CampaignRole, campaignRole } from "../../util/campaignRole";
 import { mapFileUrl } from "../../util/mapFileLink";
 import { DataOf, TABLE_REQUESTS } from "../../util/tableRequests";
@@ -150,7 +150,12 @@ export default class TableController {
         return { ok: true, snapshot: { seq: this.table(campaignID).seq[channel], state: this.stateFor(channel, campaignID, shownMap) } };
     }
 
-    private async showMap(campaignID: string, mapID: string): Promise<TableAnswer> {
+    private async showMap(campaignID: string, mapID: string | null): Promise<TableAnswer> {
+        if (mapID === null) {
+            await clearShownMap(new ObjectId(campaignID));
+            this.publishShownMap(campaignID, null);
+            return { ok: true };
+        }
         const map = await setShownMap(new ObjectId(campaignID), new ObjectId(mapID));
         if (!map) return { ok: false, code: 'no_such_map' };
         this.publishShownMap(campaignID, map);
