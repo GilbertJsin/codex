@@ -4,6 +4,7 @@ import { getCollection } from "../../../db/Mongo";
 import Campaign from "../../../interfaces/Campaign";
 import logger from "../../../logger";
 import { announceCampaignRemoval } from "../../../services/campaignRemovals";
+import { deleteCampaignMaps } from "../../../services/maps";
 import RouteController from "../RouteController";
 
 export default class DeleteCampaignController extends RouteController {
@@ -26,6 +27,9 @@ export default class DeleteCampaignController extends RouteController {
                 return this.res.status(404).end();
             }
     
+            // first, so that if a file can't be deleted the campaign is still there to try again
+            await deleteCampaignMaps(campaignInfo._id);
+
             // remove campaign's invite (if there is any) from the "invites collection"
             if (campaignInfo.invite) {
                 await invitesCollection.deleteOne({_id: campaignInfo.invite});
@@ -40,6 +44,10 @@ export default class DeleteCampaignController extends RouteController {
     
             // remove campaign from the campaigns coll
             await campaignsCollection.deleteOne({ _id: campaignInfo._id });
+
+            // and any map added since the first time; from here on an upload finds the campaign gone (services/maps.ts)
+            await deleteCampaignMaps(campaignInfo._id).catch(error =>
+                logger.error({ campaignID, error }, `failed deleting the last maps of campaign '${campaignID}'`));
 
             // and everyone from its room
             announceCampaignRemoval({ kind: 'campaign-deleted', campaignID: campaignInfo._id.toString() });

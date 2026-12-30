@@ -12,4 +12,8 @@ COPY . .
 ENV KEYS_DIR=/keys
 VOLUME /keys
 
+# The Campaigns' maps. Mount a named volume here too, or a rebuild loses them.
+ENV MAPS_DIR=/maps
+VOLUME /maps
+
 CMD yarn run-prod

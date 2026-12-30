@@ -1,7 +1,8 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, KeyObject } from 'crypto';
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import path from 'path';
 import logger from '../logger';
+import { ensureWritableDir } from './writableDir';
 
 // Access tokens are signed with RS256 by a private key that never leaves Codex (docs/adr/0002).
 // KEYS_DIR holds at most current.pem (signs) and previous.pem (still verifies after a rotation).
@@ -76,25 +77,9 @@ const replaceKeyFile = (file: string, pem: string | Buffer) => {
     renameSync(temp, file);
 };
 
-// Creates only the leaf directory: Node's recursive mkdir loops forever when a parent can't be
-// created (a KEYS_DIR under /proc, say). Any failure, a missing parent included, means not writable.
-const ensureWritableDir = (dir: string) => {
-    try {
-        try {
-            mkdirSync(dir, { mode: 0o700 });
-        } catch (err) {
-            if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
-        }
-        if (!statSync(dir).isDirectory()) throw new Error('not a directory');
-        accessSync(dir, constants.W_OK);
-    } catch {
-        throw new Error(`KEYS_DIR ${dir} is not writable`);
-    }
-};
-
 // Reads the keys in dir, generating current.pem first if it is missing.
 export const loadSigningKeys = (dir: string): SigningKeys => {
-    ensureWritableDir(dir);
+    ensureWritableDir('KEYS_DIR', dir);
 
     if (!existsSync(keyFile(dir, 'current'))) {
         generateCurrentKey(dir);
@@ -127,7 +112,7 @@ export interface Rotation {
 // Each step replaces a file in one rename, in an order that never leaves KEYS_DIR without current.pem;
 // previous.pem is only replaced when there is a current.pem to take its place. Codex reads KEYS_DIR only on start, so the rotation applies at the next restart.
 export const rotateKeys = (dir: string): Rotation => {
-    ensureWritableDir(dir);
+    ensureWritableDir('KEYS_DIR', dir);
     const current = keyFile(dir, 'current');
     const previous = keyFile(dir, 'previous');
 

@@ -31,9 +31,103 @@ body {
     font-weight: 500;
 }
 
-.dm .scene {
+.dm .panes {
+    display: flex;
     flex: 1;
     min-height: 0;
+}
+
+.dm .scene {
+    flex: 1;
+    min-width: 0;
+}
+
+.maps {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    width: 20rem;
+    padding: 1rem;
+    overflow-y: auto;
+    background: #212125;
+    border-top: 1px solid #1b1b1e;
+}
+
+.maps h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 500;
+}
+
+.maps p {
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+.maps .problem {
+    color: #fcc8b2;
+    overflow-wrap: anywhere;
+}
+
+.maps ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.maps li {
+    padding: 0.5rem;
+    background: #1b1b1e;
+    border-radius: 0.5rem;
+}
+
+.maps img {
+    display: block;
+    width: 100%;
+    height: 9rem;
+    object-fit: contain;
+}
+
+.maps .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+.maps input[type="text"] {
+    flex: 1 0 100%;
+}
+
+.maps select {
+    flex: 1;
+}
+
+.maps input[type="text"],
+.maps select,
+.maps button {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+    background: #2d2d33;
+    color: inherit;
+    border: 1px solid #45454d;
+    border-radius: 0.375rem;
+    font: inherit;
+    font-size: 0.875rem;
+}
+
+.maps button {
+    cursor: pointer;
+}
+
+.maps button:disabled {
+    cursor: default;
+    opacity: 0.6;
 }
 
 .tabletop {

@@ -1,10 +1,11 @@
 # Codex
-A self-hosted, LAN-only campaign, character-sheet and monster app (no maps) that we use alongside Torchlit, our map and fog-of-war app, for in-person D&D 5E games.
+A self-hosted, LAN-only campaign, character-sheet and monster app that we use alongside Torchlit, our map and fog-of-war app, for in-person D&D 5E games.
 
 ## Key Features
 - **Campaign Management** - Create, destroy and join campaigns, invite/kick players
 - **Live Games** - See/edit your character sheet, send messages to fellow players, roll some dice
 - **Game Overview for GMs** - All character/NPC sheets in one place with system specific useful info
+- **Maps** - The Campaign Owner's battlemaps, world maps and pictures, kept with each Campaign
 - **Character Sheets** - All the things you would expect from digital character sheets, fully incorporated rolling and more
 - **Import/Export** - Import/export your characters into simple .json files or between campaigns.
 - **Language Module** - Transcribe message into a fantasy language (supports elvish, dwarvish and gnomish)
@@ -47,6 +48,8 @@ Torchlit reads Campaign membership with two endpoints, which accept an access to
 If no other Admin can do a Password Reset for someone (for example, a sole Admin who has forgotten their password), run `yarn reset-password <username>` where Codex runs, with the same `MONGO_URL` (for example `docker exec <container> yarn reset-password <username>`). It works for any User. It prints a new Temporary Password once, which the User must replace with a Password Change when they next sign in, and it ends all of that User's Sessions. It never takes the password as an argument, so none lands in shell history. It runs outside the Codex server, so a socket that User still has open closes when its access token expires, within 10 minutes, rather than at once.
 
 Optional: `ALLOW_SIGNUP` (set to `true` to let people sign up themselves; off by default, so Admins create Users from the admin users screen. While the instance has no Users at all, Sign-up is open anyway and that first User becomes the Admin, see `docs/adr/0001-first-user-becomes-admin.md`), `ADMIN_USER_ID` (the `_id` of the User the startup migration marks as Admin, only while no Admin exists; it never removes the flag from anyone, and other Admins are managed from the admin users screen), `PORT` (server port, defaults to `3000`), `DEV` (if set, the startup log prints a localhost URL), `PINO_LOG_LEVEL` (defaults to `info`) and `COOKIE_SECURE` (set to `true` to add the `Secure` flag to the refresh cookie, so browsers only send it over HTTPS; off by default because the instance is LAN-only over plain HTTP, and the startup log says whether it is on).
+
+Campaigns' maps are kept as image files in `MAPS_DIR` (defaults to `maps` in the working directory), under names Codex makes up, with everything else about them in the `maps` collection. Like `KEYS_DIR`, Codex creates the folder itself but not its parents, and refuses to start if it isn't writable. The production image sets `MAPS_DIR=/maps`: mount a named volume there (for example `docker run -v codex-maps:/maps ...`), or a rebuild loses the images. Back it up together with the database, as neither is any use alone. A map can be a PNG, JPEG or WebP of up to `MAX_MAP_SIZE_MB` megabytes (defaults to `50`; Codex refuses to start if it isn't a number above 0) and about 268 megapixels (16383 × 16383). Only the Campaign Owner can reach a Campaign's maps. Their files are served from links that Codex signs for one file each and that stop working after 10 minutes, so anyone given such a link can open that file until then.
 
 ### Docker
 There is a Docker dev setup (Linux recommended, WSL2 should work as well):

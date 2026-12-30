@@ -19,10 +19,9 @@ export interface VerifiedToken {
   exp: number | undefined
 }
 
-// The one place access tokens are checked, for the HTTP API and for sockets alike (docs/adr/0002):
-// only RS256, only a key Codex holds (found by kid), only Codex's iss, only an aud in `audiences`
-// (Codex's own by default), and no clock tolerance. Throws if the token is not valid.
-export const verifyAccessToken = (token: string, audiences: AcceptedAudiences = [CODEX_AUDIENCE]): VerifiedToken => {
+// The one place anything Codex signs is checked (docs/adr/0002): only RS256, only a key Codex holds (found by kid),
+// only Codex's iss, only an aud in `audiences`, and no clock tolerance. Throws if the token is not valid.
+export const verifySignedToken = (token: string, audiences: [string, ...string[]]): jwt.JwtPayload => {
   const kid = jwt.decode(token, { complete: true })?.header.kid;
   const key = kid ? signingKeys().findByKid(kid) : undefined;
   if (! key) {
@@ -37,8 +36,13 @@ export const verifyAccessToken = (token: string, audiences: AcceptedAudiences = 
   if (typeof jwtObj === "string") {
     throw new Error('token payload is not an object');
   }
+  return jwtObj;
+};
 
-  const claims = <UserJwt> jwtObj;
+// Checks an access token, for the HTTP API and for sockets alike, for one of `audiences` (Codex's own by default).
+// Throws if the token is not valid.
+export const verifyAccessToken = (token: string, audiences: AcceptedAudiences = [CODEX_AUDIENCE]): VerifiedToken => {
+  const claims = <UserJwt> verifySignedToken(token, audiences);
 
   // A token without a usable sub (such as one in the old nested-user shape) names no User.
   if (typeof claims.sub !== "string" || ! ObjectId.isValid(claims.sub)) {

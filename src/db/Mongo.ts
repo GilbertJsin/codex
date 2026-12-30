@@ -209,6 +209,8 @@ export async function setUpDB() {
     await createCollectionIfNotExists("monsters", db);
     await createCollectionIfNotExists("sessions", db);
     await createCollectionIfNotExists("authCodes", db);
+    await createCollectionIfNotExists("maps", db);
+    await db.collection("maps").createIndex({ "campaignID": 1 });
     await ensureUsernameIndex(db);
     const sessions = db.collection("sessions");
     await sessions.createIndex({ "tokenHash": 1 }, { unique: true });

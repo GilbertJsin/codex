@@ -11,6 +11,9 @@ process.env.COOKIE_SECURE = '';
 process.env.ALLOW_SIGNUP = '';
 // Each test file gets its own fresh key directory; Codex generates current.pem in it on first use.
 process.env.KEYS_DIR = mkdtempSync(path.join(tmpdir(), 'codex-test-keys-'));
+// Likewise a fresh folder for the maps' image files.
+process.env.MAPS_DIR = mkdtempSync(path.join(tmpdir(), 'codex-test-maps-'));
+process.env.MAX_MAP_SIZE_MB = '';
 // Required: Codex refuses to start without a valid issuer URL.
 process.env.CODEX_ISSUER = 'https://codex.test';
 // Torchlit Sign-in on, with one registered client; files testing it off set these empty before their imports.

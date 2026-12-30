@@ -1,3 +1,4 @@
+import { Blob } from 'buffer';
 import { createApi, HttpResponse } from '../src/table/src/api';
 
 const reply = (status: number, body: unknown = {}): HttpResponse => ({ status, json: async () => body });
@@ -100,5 +101,42 @@ describe('the table screens on the existing Session', () => {
         const unreachable = async () => { throw new TypeError('Failed to fetch'); };
 
         expect(await createApi(unreachable).get('/api/table/1')).toEqual({ kind: 'error' });
+    });
+
+    it('sends changes, with the body given', async () => {
+        const requests: object[] = [];
+        const api = createApi(async (url, init) => {
+            if (url !== '/api/auth/refresh-token') requests.push({ url, ...init });
+            return reply(200, { accessToken: 'token-1', name: 'Crypt' });
+        });
+
+        expect(await api.patch('/api/table/1/maps/2', { name: 'Crypt' })).toMatchObject({ kind: 'ok', data: { name: 'Crypt' } });
+        expect(requests).toEqual([{
+            url: '/api/table/1/maps/2', method: 'PATCH', body: '{"name":"Crypt"}',
+            headers: { authorization: 'Bearer token-1', 'content-type': 'application/json' },
+        }]);
+    });
+
+    it('sends a file again after refreshing an expired access token', async () => {
+        const codex = fakeCodex({ data: () => reply(201, { id: '2' }) });
+        const api = createApi(codex.fetch);
+        await api.get('/api/table/1');
+        codex.expireToken();
+
+        expect(await api.upload('/api/table/1/maps', new Blob(['x']))).toEqual({ kind: 'ok', data: { id: '2' } });
+        expect(codex.calls.slice(2)).toEqual(['POST /api/table/1/maps', REFRESH, 'POST /api/table/1/maps']);
+    });
+
+    it('takes an answer with no body, as deleting gives', async () => {
+        const noBody = { status: 204, json: async () => { throw new SyntaxError('Unexpected end of JSON input'); } };
+
+        expect(await createApi(fakeCodex({ data: () => noBody }).fetch).remove('/api/table/1/maps/2')).toEqual({ kind: 'ok', data: undefined });
+    });
+
+    it('passes on why Codex refused a request', async () => {
+        const codex = fakeCodex({ data: () => reply(413, { code: 'too_large', maxBytes: 1048576 }) });
+
+        expect(await createApi(codex.fetch).upload('/api/table/1/maps', new Blob(['x'])))
+            .toEqual({ kind: 'refused', code: 'too_large', maxBytes: 1048576 });
     });
 });

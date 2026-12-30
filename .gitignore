@@ -142,6 +142,10 @@ dist
 
 /keys
 
+# Campaigns' maps (MAPS_DIR default)
+
+/maps
+
 # WSL junk files
 
 **/*Zone.Identifier
