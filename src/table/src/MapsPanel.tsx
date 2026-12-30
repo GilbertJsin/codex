@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import type { Api, Result } from './api';
+
+type MapKind = 'to-scale' | 'fit-to-screen';
+
+// As src/util/mapAnswer.ts answers it.
+interface CampaignMap {
+    id: string;
+    name: string;
+    kind: MapKind;
+    width: number;
+    height: number;
+    thumbnailUrl: string;
+}
+
+interface Props {
+    campaignID: string;
+    api: Api;
+    signIn: () => void;
+}
+
+const MAX_NAME_LENGTH = 100;
+
+const nameFrom = (fileName: string) =>
+    fileName.replace(/\.[^.]*$/, '').trim().slice(0, MAX_NAME_LENGTH).trim() || 'Map';
+
+const problemWith = (result: Exclude<Result<unknown>, { kind: 'ok' }>): string => {
+    if (result.kind === 'refused' && result.code === 'too_large') {
+        const limit = ((result.maxBytes ?? 0) / 1024 / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 });
+        return `it is over the limit of ${limit} MB.`;
+    }
+    if (result.kind === 'refused' && result.code === 'not_an_image') return 'it is not a PNG, JPEG or WebP image, or it is damaged.';
+    if (result.kind === 'not-available') return 'it is no longer there.';
+    return 'something went wrong. Try again.';
+};
+
+// The Campaign's maps: upload, rename, change kind and delete.
+const MapsPanel = ({ campaignID, api, signIn }: Props) => {
+    const [maps, setMaps] = useState<CampaignMap[] | null>(null);
+    const [uploading, setUploading] = useState(false);
+    const [problems, setProblems] = useState<string[]>([]);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const url = `/api/table/${campaignID}/maps`;
+
+    const load = useCallback(async () => {
+        const result = await api.get<CampaignMap[]>(url);
+        if (result.kind === 'ok') setMaps(result.data);
+        else if (result.kind === 'sign-in') signIn();
+        else setProblems(['Could not load the maps. Reload to try again.']);
+    }, [api, url, signIn]);
+
+    useEffect(() => { load(); }, [load]);
+
+    // True if it worked; otherwise says why not.
+    const succeeded = <T,>(result: Result<T>, attempt: string): result is Extract<Result<T>, { kind: 'ok' }> => {
+        if (result.kind === 'ok') return true;
+        if (result.kind === 'sign-in') signIn();
+        else setProblems(earlier => [...earlier, `${attempt}: ${problemWith(result)}`]);
+        // deleted in another window
+        if (result.kind === 'not-available') load();
+        return false;
+    };
+
+    const upload = async (event: ChangeEvent<HTMLInputElement>) => {
+        const files = [...event.target.files ?? []];
+        // so that choosing the same file again counts as a change
+        event.target.value = '';
+        setProblems([]);
+        setUploading(true);
+        for (const file of files) {
+            const query = new URLSearchParams({ name: nameFrom(file.name), kind: 'to-scale' });
+            const result = await api.upload<CampaignMap>(`${url}?${query}`, file);
+            if (succeeded(result, `Could not add ${file.name}`)) setMaps(current => [...current ?? [], result.data]);
+        }
+        setUploading(false);
+    };
+
+    const change = async (map: CampaignMap, changes: { name?: string, kind?: MapKind }): Promise<boolean> => {
+        setProblems([]);
+        const result = await api.patch<CampaignMap>(`${url}/${map.id}`, changes);
+        if (!succeeded(result, `Could not change ${map.name}`)) return false;
+        // the thumbnail is the same, so its link stays and it isn't fetched again
+        const { name, kind } = result.data;
+        setMaps(current => current && current.map(other => other.id === map.id ? { ...other, name, kind } : other));
+        return true;
+    };
+
+    const rename = async (map: CampaignMap, input: HTMLInputElement) => {
+        const name = input.value.trim();
+        if (!name || name === map.name || !await change(map, { name })) input.value = map.name;
+        else input.value = name;
+    };
+
+    const remove = async (map: CampaignMap) => {
+        if (!window.confirm(`Delete ${map.name}? This can't be undone.`)) return;
+        setProblems([]);
+        const result = await api.remove(`${url}/${map.id}`);
+        if (succeeded(result, `Could not delete ${map.name}`)) setMaps(current => current && current.filter(other => other.id !== map.id));
+    };
+
+    return (
+        <section className="maps" aria-label="Maps">
+            <h2>Maps</h2>
+            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={upload} />
+            <button type="button" disabled={uploading || !maps} onClick={() => fileInput.current?.click()}>
+                {uploading ? 'Uploading…' : 'Add maps'}
+            </button>
+            <div role="alert">
+                {problems.map((problem, i) => <p key={i} className="problem">{problem}</p>)}
+            </div>
+            {maps?.length === 0 && <p>No maps yet.</p>}
+            <ul>
+                {maps?.map(map => (
+                    <li key={map.id}>
+                        <img src={map.thumbnailUrl} alt="" title={`${map.width} × ${map.height} pixels`} />
+                        <div className="fields">
+                            <input
+                                type="text"
+                                aria-label="Name"
+                                defaultValue={map.name}
+                                maxLength={MAX_NAME_LENGTH}
+                                onBlur={event => rename(map, event.currentTarget)}
+                                onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+                            />
+                            <select
+                                aria-label={`Kind of ${map.name}`}
+                                value={map.kind}
+                                onChange={event => change(map, { kind: event.target.value as MapKind })}
+                            >
+                                <option value="to-scale">To scale</option>
+                                <option value="fit-to-screen">Fit to screen</option>
+                            </select>
+                            <button type="button" aria-label={`Delete ${map.name}`} onClick={() => remove(map)}>Delete</button>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        </section>
+    );
+};
+
+export default MapsPanel;

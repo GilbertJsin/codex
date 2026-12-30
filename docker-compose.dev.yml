@@ -12,10 +12,12 @@ services:
             - .:/app
             - node-18:/home/node/.npm
             - codex-keys:/keys
+            - codex-maps:/maps
         working_dir: "/app"
         environment:
             TZ: "Europe/Prague"
             KEYS_DIR: /keys
+            MAPS_DIR: /maps
             CODEX_ISSUER: http://localhost:3000
         command: |
             bash -c "
@@ -64,4 +66,6 @@ volumes:
     codex-mongo:
         external: true
     codex-keys:
+        external: true
+    codex-maps:
         external: true

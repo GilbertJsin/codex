@@ -16,21 +16,25 @@ import { isCookieSecure } from './util/refreshCookie';
 import { codexIssuer } from './util/issuer';
 import { torchlitClient } from './util/torchlitClient';
 import { configuredKeysDir, describeKeys, initSigningKeys } from './util/signingKeys';
+import { configuredMapsDir, maxMapBytes } from './services/mapFiles';
+import { ensureWritableDir } from './util/writableDir';
 
 dotenv.config();
 
-// Before anything is served: Codex refuses to start without a valid CODEX_ISSUER or a usable KEYS_DIR,
-// or with a partial or invalid Torchlit client configuration.
+// Before anything is served: Codex refuses to start without a valid CODEX_ISSUER, a usable KEYS_DIR
+// or a usable MAPS_DIR, or with an invalid MAX_MAP_SIZE_MB or a partial or invalid Torchlit client configuration.
 try {
     logger.info(`issuing access tokens as ${codexIssuer()}`);
     const keys = initSigningKeys();
     logger.info(`signing access tokens with ${describeKeys({ current: keys.current.kid, previous: keys.previous?.kid })}`);
+    ensureWritableDir('MAPS_DIR', configuredMapsDir());
+    logger.info(`keeping maps of up to ${maxMapBytes()} bytes each in ${configuredMapsDir()}`);
     const torchlit = torchlitClient();
     logger.info(torchlit
         ? `Torchlit Sign-in is on for client ${torchlit.clientId}, redirecting only to ${torchlit.redirectUris.join(', ')}`
         : 'Torchlit Sign-in is off: TORCHLIT_CLIENT_ID, TORCHLIT_CLIENT_SECRET and TORCHLIT_REDIRECT_URIS are not set');
 } catch (error) {
-    logger.fatal({ issuer: process.env.CODEX_ISSUER, keysDir: configuredKeysDir() }, `cannot start: ${(error as Error).message}`);
+    logger.fatal({ issuer: process.env.CODEX_ISSUER, keysDir: configuredKeysDir(), mapsDir: configuredMapsDir() }, `cannot start: ${(error as Error).message}`);
     process.exit(1);
 }
 
