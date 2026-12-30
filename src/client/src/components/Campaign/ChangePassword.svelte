@@ -63,7 +63,7 @@
             accessToken.set(response.data.accessToken);
             mustChangePassword.set(response.data.mustChangePassword === true);
             // the dashboard guard sent the user back to /auth while they were blocked, so carry on to it now,
-            // or back to the Torchlit Sign-in that sent them to sign in
+            // or back to the Torchlit Sign-in or table screen that sent them to sign in
             if ($location === '/auth') continueAfterSignIn($querystring, response.data.mustChangePassword === true, browserNavigation);
         }
         catch {

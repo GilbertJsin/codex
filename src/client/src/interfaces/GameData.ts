@@ -10,7 +10,7 @@ import type { AttackShadowdark } from "./Shadowdark/AttackShadowdark";
 import type ClassInfoShadowdark from "./Shadowdark/ClassInfoShadowdark";
 
 export default interface GameData {
-    _id: string;
+    id: string;
     owner: string;
     name: string;
     system: string;

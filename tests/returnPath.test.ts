@@ -40,6 +40,35 @@ describe('returnPathFrom, reading the sign-in page querystring', () => {
         expect(returnPathFrom(querystringFor(returnPath))).toBeNull();
     });
 
+    it.each([
+        ['/dm', '/dm/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['/tabletop', '/tabletop/64b7f0c2a1d3e4f5a6b7c8d9'],
+    ])('returns a %s screen to go back to', (_, returnPath) => {
+        expect(returnPathFrom(querystringFor(returnPath))).toBe(returnPath);
+    });
+
+    it.each([
+        ['another site', 'https://evil.test/dm/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a protocol-relative URL', '//evil.test/dm/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a host named like the screen', '//dm/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a backslash before the path', '/\\evil.test/dm/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a backslash for a slash', '/dm\\64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a leading space', ' /dm/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a leading tab inside the slashes', '/\t/dm/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a trailing line break', '/dm/64b7f0c2a1d3e4f5a6b7c8d9\n'],
+        ['no Campaign id', '/dm/'],
+        ['an id that is not a Campaign id', '/dm/not-an-id'],
+        ['an id that is too long', '/dm/64b7f0c2a1d3e4f5a6b7c8d9a'],
+        ['a path below the screen', '/dm/64b7f0c2a1d3e4f5a6b7c8d9/x'],
+        ['a path climbing out of the screen', '/dm/64b7f0c2a1d3e4f5a6b7c8d9/../../api/auth/signout'],
+        ['a query', '/dm/64b7f0c2a1d3e4f5a6b7c8d9?x=1'],
+        ['a fragment', '/tabletop/64b7f0c2a1d3e4f5a6b7c8d9#x'],
+        ['a screen that does not exist yet', '/play/64b7f0c2a1d3e4f5a6b7c8d9'],
+        ['a path that only starts like a screen', '/dmx/64b7f0c2a1d3e4f5a6b7c8d9'],
+    ])('ignores a table screen return path with %s', (_, returnPath) => {
+        expect(returnPathFrom(querystringFor(returnPath))).toBeNull();
+    });
+
     it('ignores a return parameter given twice', () => {
         expect(returnPathFrom(`${querystringFor(AUTHORIZE)}&${querystringFor(AUTHORIZE)}`)).toBeNull();
     });

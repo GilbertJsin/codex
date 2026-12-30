@@ -1,0 +1,26 @@
+{
+  "name": "codex-table",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc",
+    "build": "tsc && vite build",
+    "build-prod": "yarn install --frozen-lockfile && yarn build"
+  },
+  "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "react": "~19.3",
+    "react-dom": "~19.3",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3",
+    "@types/react-dom": "~19.3",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}

@@ -154,3 +154,7 @@ monsters.json
 # cairn input .md monsters
 
 cairn_monsters
+
+# Claude Code agent worktrees
+
+.claude/worktrees/

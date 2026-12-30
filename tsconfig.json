@@ -22,5 +22,5 @@
       "resolveJsonModule": true
     },
     "include": ["src/**/*", "interfaces"],
-    "exclude": ["node_modules", "src/client"]
+    "exclude": ["node_modules", "src/client", "src/table"]
 }

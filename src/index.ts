@@ -8,6 +8,7 @@ import userRoutes from './routes/UserRoutes';
 import ownerRoutes from './routes/OwnerRoutes';
 import adminRoutes from './routes/AdminRoutes';
 import oauthRoutes from './routes/OAuthRoutes';
+import tableRoutes from './routes/TableRoutes';
 import cookieParser from 'cookie-parser';
 import logger from './logger';
 import { setUpSockets } from './sockets';
@@ -65,6 +66,7 @@ const main = async () => {
     app.use('/', ownerRoutes);
     app.use('/', adminRoutes);
     app.use('/', oauthRoutes);
+    app.use('/', tableRoutes);
 
     app.use((err: any, req: any, res:any, next:any) => {
         res.status(err.status || 500);
