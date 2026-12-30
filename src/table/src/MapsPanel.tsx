@@ -18,6 +18,11 @@ interface Props {
     campaignID: string;
     api: Api;
     signIn: () => void;
+    // the one on the Tabletop Display
+    shownMapID: string | null;
+    canShow: boolean;
+    // false if it could not be shown
+    showMap: (mapID: string) => Promise<boolean>;
 }
 
 // As in src/util/mapFields.ts.
@@ -37,8 +42,8 @@ const problemWith = (result: Exclude<Result<unknown>, { kind: 'ok' }>): string =
     return 'something went wrong. Try again.';
 };
 
-// The Campaign's maps: upload, rename, change kind and delete.
-const MapsPanel = ({ campaignID, api, signIn }: Props) => {
+// The Campaign's maps: upload, show, rename, change kind and delete.
+const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Props) => {
     const [maps, setMaps] = useState<CampaignMap[] | null>(null);
     const [uploading, setUploading] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -103,6 +108,11 @@ const MapsPanel = ({ campaignID, api, signIn }: Props) => {
         if (succeeded(result, `Could not delete ${map.name}`, setProblem)) setMaps(current => current && current.filter(other => other.id !== map.id));
     };
 
+    const show = async (map: CampaignMap) => {
+        setProblem(null);
+        if (!await showMap(map.id)) setProblem(`Could not show ${map.name}. Try again.`);
+    };
+
     return (
         <section className="maps" aria-label="Maps">
             <h2>Maps</h2>
@@ -116,7 +126,7 @@ const MapsPanel = ({ campaignID, api, signIn }: Props) => {
             {maps?.length === 0 && <p>No maps yet.</p>}
             <ul>
                 {maps?.map(map => (
-                    <li key={map.id}>
+                    <li key={map.id} aria-current={map.id === shownMapID}>
                         <img src={map.thumbnailUrl} alt="" title={`${map.width} × ${map.height} pixels`} />
                         <div className="fields">
                             <input
@@ -135,6 +145,9 @@ const MapsPanel = ({ campaignID, api, signIn }: Props) => {
                                 <option value="to-scale">To scale</option>
                                 <option value="fit-to-screen">Fit to screen</option>
                             </select>
+                            <button type="button" aria-label={`Show ${map.name}`} disabled={!canShow || map.id === shownMapID} onClick={() => show(map)}>
+                                {map.id === shownMapID ? 'Shown' : 'Show'}
+                            </button>
                             <button type="button" aria-label={`Delete ${map.name}`} onClick={() => remove(map)}>Delete</button>
                         </div>
                     </li>

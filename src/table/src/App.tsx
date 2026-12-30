@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import DmScreen from './DmScreen';
 import { parseRoute, signInUrl } from './route';
 import { createApi, type Result } from './api';
@@ -14,8 +14,12 @@ const route = parseRoute(window.location.pathname);
 // replace, so Back doesn't land here again and bounce to sign-in
 const signIn = () => { if (route) window.location.replace(signInUrl(route)); };
 
+const isTabletop = route?.screen === 'tabletop';
+
 const App = () => {
     const [table, setTable] = useState<Result<Table> | null>(route ? null : { kind: 'not-available' });
+
+    const onNotAvailable = useCallback(() => setTable({ kind: 'not-available' }), []);
 
     useEffect(() => {
         if (!route) return;
@@ -28,13 +32,14 @@ const App = () => {
         return () => { ignore = true; };
     }, []);
 
-    if (!table) return <p className="message">Loading…</p>;
+    // nothing but black on the TV, even while it opens
+    if (!table) return isTabletop ? <main className="tabletop" /> : <p className="message">Loading…</p>;
     if (table.kind === 'error') return <p className="message">Something went wrong. Reload to try again.</p>;
     if (table.kind !== 'ok' || !route) return <p className="message">This page is not available.</p>;
 
     return route.screen === 'dm'
-        ? <DmScreen name={table.data.name} campaignID={route.campaignID} api={api} signIn={signIn} />
-        : <TabletopDisplay />;
+        ? <DmScreen name={table.data.name} campaignID={route.campaignID} api={api} signIn={signIn} onNotAvailable={onNotAvailable} />
+        : <TabletopDisplay campaignID={route.campaignID} api={api} />;
 };
 
 export default App;
