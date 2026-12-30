@@ -6,7 +6,11 @@ export type MapKind = typeof MAP_KINDS[number];
 
 export type MapImageFormat = 'png' | 'jpeg' | 'webp';
 
-// A battlemap of a Campaign, as stored in the maps collection. Its files are in MAPS_DIR (services/mapFiles.ts).
+// Each map's files: the image as uploaded, and a small one to list it by.
+export const MAP_FILES = ['image', 'thumbnail'] as const;
+export type MapFile = typeof MAP_FILES[number];
+
+// A map of a Campaign, a battlemap if its kind is to-scale, as stored in the maps collection. Its files are in MAPS_DIR (services/mapFiles.ts).
 export default interface MapDB {
     _id: ObjectId,
     campaignID: ObjectId,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { Api, Result } from './api';
 
+// As in src/interfaces/MapDB.ts.
 type MapKind = 'to-scale' | 'fit-to-screen';
 
 // As src/util/mapAnswer.ts answers it.
@@ -19,6 +20,7 @@ interface Props {
     signIn: () => void;
 }
 
+// As in src/util/mapFields.ts.
 const MAX_NAME_LENGTH = 100;
 
 const nameFrom = (fileName: string) =>
@@ -29,6 +31,7 @@ const problemWith = (result: Exclude<Result<unknown>, { kind: 'ok' }>): string =
         const limit = ((result.maxBytes ?? 0) / 1024 / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 });
         return `it is over the limit of ${limit} MB.`;
     }
+    if (result.kind === 'refused' && result.code === 'too_many_pixels') return 'it has too many pixels. Make it smaller and try again.';
     if (result.kind === 'refused' && result.code === 'not_an_image') return 'it is not a PNG, JPEG or WebP image, or it is damaged.';
     if (result.kind === 'not-available') return 'it is no longer there.';
     return 'something went wrong. Try again.';
@@ -38,7 +41,9 @@ const problemWith = (result: Exclude<Result<unknown>, { kind: 'ok' }>): string =
 const MapsPanel = ({ campaignID, api, signIn }: Props) => {
     const [maps, setMaps] = useState<CampaignMap[] | null>(null);
     const [uploading, setUploading] = useState(false);
-    const [problems, setProblems] = useState<string[]>([]);
+    const [problem, setProblem] = useState<string | null>(null);
+    // apart from the other, so that changing a map during an upload doesn't clear them
+    const [uploadProblems, setUploadProblems] = useState<string[]>([]);
     const fileInput = useRef<HTMLInputElement>(null);
     const url = `/api/table/${campaignID}/maps`;
 
@@ -46,16 +51,16 @@ const MapsPanel = ({ campaignID, api, signIn }: Props) => {
         const result = await api.get<CampaignMap[]>(url);
         if (result.kind === 'ok') setMaps(result.data);
         else if (result.kind === 'sign-in') signIn();
-        else setProblems(['Could not load the maps. Reload to try again.']);
+        else setProblem('Could not load the maps. Reload to try again.');
     }, [api, url, signIn]);
 
     useEffect(() => { load(); }, [load]);
 
-    // True if it worked; otherwise says why not.
-    const succeeded = <T,>(result: Result<T>, attempt: string): result is Extract<Result<T>, { kind: 'ok' }> => {
+    // True if it worked; otherwise reports why not.
+    const succeeded = <T,>(result: Result<T>, attempt: string, report: (problem: string) => void): result is Extract<Result<T>, { kind: 'ok' }> => {
         if (result.kind === 'ok') return true;
         if (result.kind === 'sign-in') signIn();
-        else setProblems(earlier => [...earlier, `${attempt}: ${problemWith(result)}`]);
+        else report(`${attempt}: ${problemWith(result)}`);
         // deleted in another window
         if (result.kind === 'not-available') load();
         return false;
@@ -65,23 +70,23 @@ const MapsPanel = ({ campaignID, api, signIn }: Props) => {
         const files = [...event.target.files ?? []];
         // so that choosing the same file again counts as a change
         event.target.value = '';
-        setProblems([]);
+        setUploadProblems([]);
         setUploading(true);
         for (const file of files) {
             const query = new URLSearchParams({ name: nameFrom(file.name), kind: 'to-scale' });
             const result = await api.upload<CampaignMap>(`${url}?${query}`, file);
-            if (succeeded(result, `Could not add ${file.name}`)) setMaps(current => [...current ?? [], result.data]);
+            const report = (reason: string) => setUploadProblems(earlier => [...earlier, reason]);
+            if (succeeded(result, `Could not add ${file.name}`, report)) setMaps(current => [...current ?? [], result.data]);
         }
         setUploading(false);
     };
 
     const change = async (map: CampaignMap, changes: { name?: string, kind?: MapKind }): Promise<boolean> => {
-        setProblems([]);
+        setProblem(null);
         const result = await api.patch<CampaignMap>(`${url}/${map.id}`, changes);
-        if (!succeeded(result, `Could not change ${map.name}`)) return false;
-        // the thumbnail is the same, so its link stays and it isn't fetched again
-        const { name, kind } = result.data;
-        setMaps(current => current && current.map(other => other.id === map.id ? { ...other, name, kind } : other));
+        if (!succeeded(result, `Could not change ${map.name}`, setProblem)) return false;
+        // only what this changed: another change may have been answered first
+        setMaps(current => current && current.map(other => other.id === map.id ? { ...other, ...changes } : other));
         return true;
     };
 
@@ -93,9 +98,9 @@ const MapsPanel = ({ campaignID, api, signIn }: Props) => {
 
     const remove = async (map: CampaignMap) => {
         if (!window.confirm(`Delete ${map.name}? This can't be undone.`)) return;
-        setProblems([]);
+        setProblem(null);
         const result = await api.remove(`${url}/${map.id}`);
-        if (succeeded(result, `Could not delete ${map.name}`)) setMaps(current => current && current.filter(other => other.id !== map.id));
+        if (succeeded(result, `Could not delete ${map.name}`, setProblem)) setMaps(current => current && current.filter(other => other.id !== map.id));
     };
 
     return (
@@ -106,7 +111,7 @@ const MapsPanel = ({ campaignID, api, signIn }: Props) => {
                 {uploading ? 'Uploading…' : 'Add maps'}
             </button>
             <div role="alert">
-                {problems.map((problem, i) => <p key={i} className="problem">{problem}</p>)}
+                {[...uploadProblems, ...(problem ? [problem] : [])].map((text, i) => <p key={i} className="problem">{text}</p>)}
             </div>
             {maps?.length === 0 && <p>No maps yet.</p>}
             <ul>

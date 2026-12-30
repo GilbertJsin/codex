@@ -25,10 +25,14 @@ export default class GetMapFileController extends RouteController {
                 },
             }, (error) => {
                 if (!error || this.res.headersSent) return;
-                logger.error({ mapID: link.mapID, error, status: 404 }, `failed to send the ${link.file} of map '${link.mapID}'`);
-                // set for the file, not for this answer
+                // these were for the file, not for this answer
                 this.res.removeHeader('Cache-Control');
-                this.res.status(404).json({ code: 'not_available' });
+                this.res.removeHeader('Content-Type');
+                // a range past the end of the file
+                if ((<Error & { status?: number }> error).status === 416) return this.res.status(416).end();
+
+                logger.error({ mapID: link.mapID, error, status: 404 }, `failed to send the ${link.file} of map '${link.mapID}'`);
+                return this.res.status(404).json({ code: 'not_available' });
             });
         }
         catch (error) {

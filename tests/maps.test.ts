@@ -108,6 +108,17 @@ describe('uploading a map', () => {
         expect((await upload(file)).status).toBe(201);
     });
 
+    it('says when an image has too many pixels, rather than calling it damaged', async () => {
+        const huge = await sharp({ create: { width: 17000, height: 16500, channels: 3, background: '#000' }, limitInputPixels: false })
+            .png({ compressionLevel: 1 }).toBuffer();
+
+        const res = await upload(huge);
+
+        expect(res.status).toBe(413);
+        expect(res.body).toEqual({ code: 'too_many_pixels' });
+        expect((await list()).body).toEqual([]);
+    });
+
     it.each([
         ['no name', { kind: 'to-scale' }],
         ['a blank name', { name: '  ', kind: 'to-scale' }],
@@ -150,6 +161,16 @@ describe('a map\'s files', () => {
         expect(res.status).toBe(206);
         expect(res.headers['content-range']).toBe(`bytes 10-19/${file.length}`);
         expect(Buffer.compare(res.body, file.subarray(10, 20))).toBe(0);
+    });
+
+    it('answer a range past the end as one', async () => {
+        const file = await noise();
+        await upload(file);
+
+        const res = await request(app).get(await link('imageUrl')).set('Range', `bytes=${file.length}-`);
+
+        expect(res.status).toBe(416);
+        expect(res.headers['content-range']).toBe(`bytes */${file.length}`);
     });
 
     it('are refused once the link is over 10 minutes old', async () => {

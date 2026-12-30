@@ -2,7 +2,8 @@ import { randomUUID } from 'crypto';
 import { rm, writeFile } from 'fs/promises';
 import path from 'path';
 import sharp from 'sharp';
-import MapDB, { MapImageFormat } from '../interfaces/MapDB';
+import logger from '../logger';
+import MapDB, { MapFile, MapImageFormat, MAP_FILES } from '../interfaces/MapDB';
 
 // The maps' image files, in the folder MAPS_DIR. Each map has its image, exactly as uploaded, and a thumbnail,
 // both named after the map's revision: nothing the User sends ends up in a path.
@@ -10,9 +11,8 @@ import MapDB, { MapImageFormat } from '../interfaces/MapDB';
 const DEFAULT_MAPS_DIR = 'maps';
 const DEFAULT_MAX_MAP_SIZE_MB = 50;
 const THUMBNAIL_SIZE = 320;
-
-export const MAP_FILES = ['image', 'thumbnail'] as const;
-export type MapFile = typeof MAP_FILES[number];
+// 16383 x 16383. A small file can unpack to any size in memory, so the size of the file alone is no limit.
+const MAX_PIXELS = 16383 * 16383;
 
 export const configuredMapsDir = (): string => path.resolve(process.env.MAPS_DIR || DEFAULT_MAPS_DIR);
 
@@ -23,6 +23,8 @@ export const maxMapBytes = (): number => {
     }
     return Math.floor(megabytes * 1024 * 1024);
 };
+
+export type ImageProblem = 'not-an-image' | 'too-many-pixels';
 
 type StoredImage = Pick<MapDB, 'width' | 'height' | 'format' | 'revision'>;
 
@@ -41,19 +43,22 @@ const imageFormat = (content: Buffer): MapImageFormat | null => {
 };
 
 // Making the thumbnail decodes the whole image, so a damaged one fails here rather than at the table.
-const readImage = async (content: Buffer) => {
+const readImage = async (content: Buffer): Promise<ImageProblem | Omit<StoredImage, 'revision'> & { thumbnail: Buffer }> => {
     const format = imageFormat(content);
-    if (!format) return null;
+    if (!format) return 'not-an-image';
     try {
-        const image = sharp(content, { autoOrient: true, failOn: 'error' });
+        const image = sharp(content, { autoOrient: true, failOn: 'error', limitInputPixels: false });
         const { autoOrient: { width, height } } = await image.metadata();
+        if (width * height > MAX_PIXELS) return 'too-many-pixels';
+
         const thumbnail = await image
             .resize({ width: THUMBNAIL_SIZE, height: THUMBNAIL_SIZE, fit: 'inside', withoutEnlargement: true })
             .webp()
             .toBuffer();
         return { format, width, height, thumbnail };
-    } catch {
-        return null;
+    } catch (error) {
+        logger.info({ error, format }, `could not read an uploaded ${format} image`);
+        return 'not-an-image';
     }
 };
 
@@ -61,10 +66,10 @@ export const removeMapFiles = async (map: Pick<MapDB, 'revision' | 'format'>): P
     await Promise.all(MAP_FILES.map(file => rm(path.join(configuredMapsDir(), mapFileName(map, file)), { force: true })));
 };
 
-// Stores an uploaded image and its thumbnail; null, with nothing stored, if it isn't a PNG, JPEG or WebP image.
-export const storeMapImage = async (content: Buffer): Promise<StoredImage | null> => {
+// Stores an uploaded image and its thumbnail, or says why it can't be a map, with nothing stored.
+export const storeMapImage = async (content: Buffer): Promise<StoredImage | ImageProblem> => {
     const image = await readImage(content);
-    if (!image) return null;
+    if (typeof image === 'string') return image;
 
     const { thumbnail, ...rest } = image;
     const stored = { ...rest, revision: randomUUID() };

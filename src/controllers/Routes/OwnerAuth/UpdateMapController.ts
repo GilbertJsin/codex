@@ -3,7 +3,7 @@ import { ObjectId } from "mongodb";
 import logger from "../../../logger";
 import { updateMap } from "../../../services/maps";
 import { mapAnswer } from "../../../util/mapAnswer";
-import { mapKind, mapName } from "../../../util/mapFields";
+import { parseMapKind, parseMapName } from "../../../util/mapFields";
 import RouteController from "../RouteController";
 
 // Changes a map's name, its kind or both. Behind verifyTableOwner.
@@ -13,8 +13,8 @@ export default class UpdateMapController extends RouteController {
         const { campaignID, mapID } = this.req.params;
         if (!ObjectId.isValid(mapID)) return this.res.status(404).json({ code: 'not_available' });
 
-        const name = this.req.body.name === undefined ? undefined : mapName(this.req.body.name);
-        const kind = this.req.body.kind === undefined ? undefined : mapKind(this.req.body.kind);
+        const name = this.req.body.name === undefined ? undefined : parseMapName(this.req.body.name);
+        const kind = this.req.body.kind === undefined ? undefined : parseMapKind(this.req.body.kind);
         if (name === null || kind === null || (!name && !kind)) return this.res.status(400).json({ code: 'invalid_map' });
 
         try {

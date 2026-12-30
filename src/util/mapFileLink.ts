@@ -1,6 +1,5 @@
 import jwt from 'jsonwebtoken';
-import MapDB from '../interfaces/MapDB';
-import { MapFile, MAP_FILES } from '../services/mapFiles';
+import MapDB, { MapFile, MAP_FILES } from '../interfaces/MapDB';
 import { codexIssuer } from './issuer';
 import { SIGNING_ALGORITHM, signingKeys } from './signingKeys';
 import { verifySignedToken } from './verifyAccessToken';

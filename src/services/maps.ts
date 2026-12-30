@@ -2,7 +2,7 @@ import { Collection, ObjectId } from 'mongodb';
 import { getCollection } from '../db/Mongo';
 import MapDB from '../interfaces/MapDB';
 import { MapFileLink } from '../util/mapFileLink';
-import { removeMapFiles, storeMapImage } from './mapFiles';
+import { ImageProblem, removeMapFiles, storeMapImage } from './mapFiles';
 
 // A Campaign's maps: the maps collection and the files in MAPS_DIR, kept in step.
 // Every lookup but a signed link's goes by the Campaign as well as the map, so a map id from another Campaign finds nothing.
@@ -14,9 +14,9 @@ export const listMaps = async (campaignID: ObjectId): Promise<MapDB[]> =>
 
 type NewMap = Pick<MapDB, 'name' | 'kind'>;
 
-export const addMap = async (campaignID: ObjectId, { name, kind }: NewMap, content: Buffer): Promise<MapDB | 'not-an-image' | 'no-campaign'> => {
+export const addMap = async (campaignID: ObjectId, { name, kind }: NewMap, content: Buffer): Promise<MapDB | ImageProblem | 'no-campaign'> => {
     const image = await storeMapImage(content);
-    if (!image) return 'not-an-image';
+    if (typeof image === 'string') return image;
 
     const map: MapDB = { _id: new ObjectId(), campaignID, name, kind, ...image };
     try {
@@ -39,7 +39,7 @@ export const updateMap = async (campaignID: ObjectId, mapID: ObjectId, changes: 
     (await (await mapsCollection()).findOneAndUpdate({ _id: mapID, campaignID }, { $set: changes }, { returnDocument: 'after' })).value;
 
 // Files first: if that fails the map is still listed, so deleting it can be tried again.
-const removeMap = async (map: MapDB) => {
+const deleteMapAndFiles = async (map: MapDB) => {
     await removeMapFiles(map);
     await (await mapsCollection()).deleteOne({ _id: map._id });
 };
@@ -48,12 +48,12 @@ const removeMap = async (map: MapDB) => {
 export const deleteMap = async (campaignID: ObjectId, mapID: ObjectId): Promise<boolean> => {
     const map = await (await mapsCollection()).findOne({ _id: mapID, campaignID });
     if (!map) return false;
-    await removeMap(map);
+    await deleteMapAndFiles(map);
     return true;
 };
 
 export const deleteCampaignMaps = async (campaignID: ObjectId): Promise<void> => {
-    for (const map of await listMaps(campaignID)) await removeMap(map);
+    for (const map of await listMaps(campaignID)) await deleteMapAndFiles(map);
 };
 
 // The map a signed link is for; none once the map is deleted or has a new file.
