@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { safePfpColor } from '../../../pfpColor';
     import CharacterSheetMenu from "./Components/CharSheetMenu.svelte";
     import { selectedCharacter, user, socket } from "../../../stores";
     import Dialog, { Content, Actions } from '@smui/dialog';
@@ -67,7 +68,7 @@
             <line-div>
                 <div class="settings-text">Created by: </div>
                 <div class="player-tag">
-                    <pfp style="background-color: #{playerObj.settings.pfpColor};">
+                    <pfp style="background-color: #{safePfpColor(playerObj.settings.pfpColor)};">
                         {@html `${ANIMALS[playerObj.settings.pfpID] ?? ANIMALS['default']}`}
                     </pfp>
                     <div class="settings-text">{playerObj.username}</div>

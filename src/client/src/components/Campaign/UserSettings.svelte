@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { safePfpColor } from '../../pfpColor';
     import Dialog from '@smui/dialog';
     import { replace } from 'svelte-spa-router';
         import ANIMALS from '../../enum/SVGAnimals';
@@ -15,7 +16,7 @@
     export let open: boolean;
     let openChangePassword = false;
     let openAdminUsers = false;
-    let settingsEditObj: UserSettings = { pfpID: $user.settings.pfpID, pfpColor: $user.settings.pfpColor };
+    let settingsEditObj: UserSettings = { pfpID: $user.settings.pfpID, pfpColor: safePfpColor($user.settings.pfpColor) };
 
     const logoutEverywhere = async () => {
         try {
@@ -43,7 +44,7 @@
     }
 
     const closeSettings = () => {
-        settingsEditObj = { pfpID: $user.settings.pfpID, pfpColor: $user.settings.pfpColor };
+        settingsEditObj = { pfpID: $user.settings.pfpID, pfpColor: safePfpColor($user.settings.pfpColor) };
         open = false;
     }
     
@@ -93,9 +94,9 @@
             {/each}
         </div>
         <div class="color-picker">
-            <HsvPicker on:colorChange={colorCallback} startColor={`#${$user.settings.pfpColor}`}/>
+            <HsvPicker on:colorChange={colorCallback} startColor={`#${safePfpColor($user.settings.pfpColor)}`}/>
             <user-tag>
-                <pfp style="background-color: #{settingsEditObj.pfpColor};">
+                <pfp style="background-color: #{safePfpColor(settingsEditObj.pfpColor)};">
                     {@html `${ANIMALS[settingsEditObj.pfpID] ?? ANIMALS['default']}`}
                 </pfp>
                 <h3>{$user.username}</h3>
