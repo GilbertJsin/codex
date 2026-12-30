@@ -56,7 +56,7 @@
 			}, 600000 - 30000); // 10 minutes - 30 seconds
 
 			if (response.status === 200 && $location === '/auth') {
-				// already signed in on the sign-in page: carry on to where a Torchlit Sign-in asked to return,
+				// already signed in on the sign-in page: carry on to where a Torchlit Sign-in or a table screen asked to return,
 				// after the forced Password Change if there is one (ChangePassword goes back then)
 				continueAfterSignIn($querystring, response.data.mustChangePassword === true, browserNavigation);
 			}

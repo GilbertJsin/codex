@@ -8,6 +8,7 @@ import routes from '../src/routes/Routes';
 import adminRoutes from '../src/routes/AdminRoutes';
 import userRoutes from '../src/routes/UserRoutes';
 import oauthRoutes from '../src/routes/OAuthRoutes';
+import tableRoutes from '../src/routes/TableRoutes';
 import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
 
@@ -79,5 +80,6 @@ export const buildApp = () => {
     app.use('/', userRoutes);
     app.use('/', adminRoutes);
     app.use('/', oauthRoutes);
+    app.use('/', tableRoutes);
     return app;
 };

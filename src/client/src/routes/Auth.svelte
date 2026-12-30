@@ -66,7 +66,7 @@
 
         try {
             loginInProgress = true;
-            // back to a Torchlit Sign-in that sent the User here, else on to the dashboard
+            // back to a Torchlit Sign-in or table screen that sent the User here, else on to the dashboard
             await signIn(signInDeps, { username, password, salt: honeypot }, $querystring);
         }
         catch (err) {
@@ -92,7 +92,7 @@
 
         try {
             registerInProgress = true;
-            // a Torchlit Sign-in that sent the User here signs them straight in, and goes back to it
+            // a Torchlit Sign-in or table screen that sent the User here signs them straight in, and goes back to it
             const result = await signUp(signInDeps, { username, password, salt: honeypot }, $querystring);
 
             if (result === 'signed_up') {

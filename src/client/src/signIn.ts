@@ -23,8 +23,8 @@ export const signIn = async (deps: SignInDeps, credentials: Credentials, queryst
     continueAfterSignIn(querystring, mustChangePassword, deps.navigate);
 };
 
-// Signs up. When a Torchlit Sign-in sent the User here, also signs them straight in with the same
-// credentials, so Sign-up returns to Torchlit too (docs/adr/0003): 'signed_in'. Otherwise, or if that
+// Signs up. When a Torchlit Sign-in or a table screen sent the User here, also signs them straight in with the same
+// credentials, so Sign-up returns there too (docs/adr/0003): 'signed_in'. Otherwise, or if that
 // sign-in fails, 'signed_up': the User signs in next. Throws if sign-up fails.
 export const signUp = async (deps: SignInDeps, credentials: Credentials, querystring: string | undefined): Promise<'signed_up' | 'signed_in'> => {
     await deps.post('/auth/signup', credentials);
