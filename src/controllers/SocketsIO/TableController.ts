@@ -66,8 +66,8 @@ export default class TableController {
     // A shown map gains or loses its grid with its kind.
     public async mapKindChanged(campaignID: string, mapID: string) {
         await this.inTurn(campaignID, async () => {
-            const shown = await findShownMap(new ObjectId(campaignID));
-            if (shown?._id.toString() === mapID) this.publishShownMap(campaignID, shown);
+            const map = await this.ifShown(campaignID, mapID);
+            if (map) this.publishShownMap(campaignID, map);
         });
     }
 
@@ -177,13 +177,13 @@ export default class TableController {
         if (result === 'no-map') return { ok: false, code: 'no_such_map' };
         if (result === 'not-to-scale') return { ok: false, code: 'not_to_scale' };
 
-        const shown = await findShownMap(new ObjectId(campaignID));
-        if (shown?._id.toString() === mapID) {
-            for (const channel of CHANNELS) {
-                this.io.to(channelRoom(campaignID, channel)).emit('grid-changed', { seq: ++this.table(campaignID).seq[channel], grid });
-            }
-        }
+        if (await this.ifShown(campaignID, mapID)) this.publish(campaignID, (room, seq) => room.emit('grid-changed', { seq, grid }));
         return { ok: true };
+    }
+
+    private async ifShown(campaignID: string, mapID: string): Promise<MapDB | null> {
+        const shown = await findShownMap(new ObjectId(campaignID));
+        return shown?._id.toString() === mapID ? shown : null;
     }
 
     private table(campaignID: string): LiveTable {
@@ -209,11 +209,13 @@ export default class TableController {
     }
 
     private publishShownMap(campaignID: string, map: MapDB | null) {
+        this.publish(campaignID, (room, seq, channel) => room.emit('map-shown', { seq, state: this.stateFor(channel, campaignID, map) }));
+    }
+
+    // Sends every channel its own copy of a fact, with its own next number.
+    private publish(campaignID: string, send: (room: ReturnType<TableIO['to']>, seq: number, channel: TableChannel) => void) {
         for (const channel of CHANNELS) {
-            this.io.to(channelRoom(campaignID, channel)).emit('map-shown', {
-                seq: ++this.table(campaignID).seq[channel],
-                state: this.stateFor(channel, campaignID, map),
-            });
+            send(this.io.to(channelRoom(campaignID, channel)), ++this.table(campaignID).seq[channel], channel);
         }
     }
 

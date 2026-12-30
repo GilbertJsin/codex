@@ -8,6 +8,7 @@ export type DataOf<Name extends keyof TableRequests> = Parameters<TableRequests[
 const id = z.string().regex(/^[0-9a-f]{24}$/);
 
 // Far beyond any map, but enough to keep out numbers that would make a screen draw lines without end.
+// The same in src/table/src/GridEditor.tsx.
 const position = z.number().min(-100_000).max(100_000);
 const squareSize = z.number().min(4).max(100_000);
 

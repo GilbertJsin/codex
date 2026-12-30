@@ -1,15 +1,17 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
+import { useState, type PointerEvent } from 'react';
 import type { CampaignMap } from './campaignMap';
-import { fitView, gridFromBox, gridFromSquaresAcross, screenToImage, type GridPlace, type Point, type Size } from './grid';
+import { gridFromBox, gridFromSquaresAcross, screenToImage, type GridPlace, type Point } from './grid';
 import GridLines from './GridLines';
 import { latestOnly } from './latestOnly';
+import { useZoom } from './useZoom';
 import type { MapGrid } from '../../interfaces/TableEvents';
 
 interface Props {
     map: CampaignMap;
-    // false if it could not be saved
-    setGrid: (mapID: string, grid: MapGrid) => Promise<boolean>;
-    onSaved: (grid: MapGrid) => void;
+    // Puts it in map.grid once it is saved; false if it could not be. The latest one may be answered after this is closed.
+    saveGrid: (grid: MapGrid) => Promise<boolean>;
+    // whether the latest change was saved
+    onSettled: (saved: boolean, grid: MapGrid) => void;
     onClose: () => void;
 }
 
@@ -21,7 +23,6 @@ const NEW_GRID_STYLE = { drawn: false, colour: '#000000', strength: 0.5 };
 // for lining up a grid that isn't drawn on the Tabletop Display: easy to tell from lines in the image
 const GUIDE = { colour: '#ff00d4', strength: 0.9 };
 
-const MAX_ZOOM = 32;
 // in screen pixels; anything smaller was a click
 const SMALLEST_BOX = 4;
 
@@ -57,27 +58,27 @@ const NumberField = ({ label, value, min, max, step, onChange }: NumberFieldProp
 };
 
 // Lines a to-scale map's grid up with its image. Every change is saved at once, and so is live if the map is shown.
-const GridEditor = ({ map, setGrid, onSaved, onClose }: Props) => {
-    const [grid, setGridHere] = useState(map.grid);
+const GridEditor = ({ map, saveGrid, onSettled, onClose }: Props) => {
+    // what was changed here and isn't saved yet; otherwise the map's own, which another window may change too
+    const [draft, setDraft] = useState<MapGrid | null>(null);
+    const grid = draft ?? map.grid;
     const [box, setBox] = useState<{ from: Point, to: Point } | null>(null);
     const [squares, setSquares] = useState({ across: '', down: '' });
     const [wide, setWide] = useState('');
-    const [unsaved, setUnsaved] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
 
     const [save] = useState(() => latestOnly(
-        async (changed: MapGrid) => {
-            const saved = await setGrid(map.id, changed);
-            if (saved) onSaved(changed);
-            return saved;
+        saveGrid,
+        (saved, changed) => {
+            if (saved) setDraft(null);
+            onSettled(saved, changed);
         },
-        saved => setUnsaved(!saved),
     ));
 
     const change = (changes: Partial<MapGrid> & GridPlace) => {
         const changed = { ...NEW_GRID_STYLE, ...grid, ...changes };
         setProblem(null);
-        setGridHere(changed);
+        setDraft(changed);
         save(changed);
     };
 
@@ -88,39 +89,7 @@ const GridEditor = ({ map, setGrid, onSaved, onClose }: Props) => {
         return fits;
     };
 
-    // zoom 1 is the whole map
-    const [zoom, setZoom] = useState(1);
-    const [room, setRoom] = useState<Size | null>(null);
-    const viewport = useRef<HTMLDivElement>(null);
-    // what part of the map is in the middle, from 0 to 1, to keep it there when the zoom changes
-    const middle = useRef<Point>({ x: 0.5, y: 0.5 });
-
-    useLayoutEffect(() => {
-        const element = viewport.current!;
-        // the border box, which scroll bars don't change
-        const measure = () => setRoom({ width: element.offsetWidth, height: element.offsetHeight });
-        measure();
-        const observer = new ResizeObserver(measure);
-        observer.observe(element);
-        return () => observer.disconnect();
-    }, []);
-
-    const scale = room && fitView(map, room).scaleX * zoom;
-
-    useLayoutEffect(() => {
-        const element = viewport.current!;
-        element.scrollLeft = middle.current.x * element.scrollWidth - element.clientWidth / 2;
-        element.scrollTop = middle.current.y * element.scrollHeight - element.clientHeight / 2;
-    }, [scale]);
-
-    const zoomTo = (next: number) => {
-        const element = viewport.current!;
-        middle.current = {
-            x: (element.scrollLeft + element.clientWidth / 2) / element.scrollWidth,
-            y: (element.scrollTop + element.clientHeight / 2) / element.scrollHeight,
-        };
-        setZoom(Math.min(MAX_ZOOM, Math.max(1, next)));
-    };
+    const { viewport, onScroll, scale, zoomIn, zoomOut, zoomToWhole } = useZoom(map);
 
     const pointOn = (event: PointerEvent<HTMLElement>): Point => {
         const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
@@ -157,9 +126,9 @@ const GridEditor = ({ map, setGrid, onSaved, onClose }: Props) => {
             <div className="tools">
                 <h2>{map.name}</h2>
                 <span className="zoom">
-                    <button type="button" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => zoomTo(zoom / 1.5)}>−</button>
-                    <button type="button" onClick={() => zoomTo(1)}>Whole map</button>
-                    <button type="button" aria-label="Zoom in" disabled={zoom >= MAX_ZOOM} onClick={() => zoomTo(zoom * 1.5)}>+</button>
+                    <button type="button" aria-label="Zoom out" disabled={!zoomOut} onClick={() => zoomOut?.()}>−</button>
+                    <button type="button" onClick={zoomToWhole}>Whole map</button>
+                    <button type="button" aria-label="Zoom in" disabled={!zoomIn} onClick={() => zoomIn?.()}>+</button>
                 </span>
                 <button type="button" onClick={onClose}>Done</button>
             </div>
@@ -226,14 +195,9 @@ const GridEditor = ({ map, setGrid, onSaved, onClose }: Props) => {
 
             <div role="alert">
                 {problem && <p className="problem">{problem}</p>}
-                {unsaved && grid && (
-                    <p className="problem">
-                        The last change was not saved. <button type="button" onClick={() => save(grid)}>Try again</button>
-                    </p>
-                )}
             </div>
 
-            <div ref={viewport} className="viewport">
+            <div ref={viewport} className="viewport" onScroll={onScroll}>
                 {scale && (
                     <div
                         className="map"
@@ -248,6 +212,9 @@ const GridEditor = ({ map, setGrid, onSaved, onClose }: Props) => {
                             {box && (
                                 <rect
                                     className="box"
+                                    stroke={GUIDE.colour}
+                                    fill={GUIDE.colour}
+                                    fillOpacity={0.15}
                                     x={Math.min(box.from.x, box.to.x)}
                                     y={Math.min(box.from.y, box.to.y)}
                                     width={Math.abs(box.to.x - box.from.x)}

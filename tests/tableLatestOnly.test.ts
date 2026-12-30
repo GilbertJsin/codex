@@ -14,8 +14,8 @@ const slowSave = () => {
 describe('saving only the latest of a run of changes', () => {
     it('saves the first at once, and of those made meanwhile only the last', async () => {
         const { saved, save, answer } = slowSave();
-        const results: boolean[] = [];
-        const change = latestOnly(save, ok => results.push(ok));
+        const results: [boolean, string][] = [];
+        const change = latestOnly(save, (ok, value) => results.push([ok, value]));
 
         ['a', 'b', 'c'].forEach(change);
         expect(saved).toEqual(['a']);
@@ -24,7 +24,7 @@ describe('saving only the latest of a run of changes', () => {
         expect(saved).toEqual(['a', 'c']);
         await answer();
         expect(saved).toEqual(['a', 'c']);
-        expect(results).toEqual([true]);
+        expect(results).toEqual([[true, 'c']]);
 
         change('d');
         expect(saved).toEqual(['a', 'c', 'd']);
@@ -32,8 +32,8 @@ describe('saving only the latest of a run of changes', () => {
 
     it('says whether the last one was saved, whatever became of those before it', async () => {
         const { save, answer } = slowSave();
-        const results: boolean[] = [];
-        const change = latestOnly(save, ok => results.push(ok));
+        const results: [boolean, string][] = [];
+        const change = latestOnly(save, (ok, value) => results.push([ok, value]));
 
         change('a');
         change('b');
@@ -42,6 +42,6 @@ describe('saving only the latest of a run of changes', () => {
         change('c');
         await answer(false);
 
-        expect(results).toEqual([true, false]);
+        expect(results).toEqual([[true, 'b'], [false, 'c']]);
     });
 });

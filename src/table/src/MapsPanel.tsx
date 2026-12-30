@@ -82,8 +82,9 @@ const MapsPanel = ({ campaignID, api, signIn, maps, setMaps, shownMapID, canShow
         setProblem(null);
         const result = await api.patch<CampaignMap>(`${url}/${map.id}`, changes);
         if (!succeeded(result, `Could not change ${map.name}`, setProblem)) return false;
-        // only what this changed: another change may have been answered first. The grid comes and goes with the kind.
-        const changed = changes.kind ? { ...changes, grid: result.data.grid } : changes;
+        // only what this changed: another change may have been answered first. The grid comes and goes
+        // with the kind, and the grid editor with it, which then needs a new link to the image.
+        const changed = changes.kind ? { ...changes, grid: result.data.grid, imageUrl: result.data.imageUrl } : changes;
         setMaps(current => current && current.map(other => other.id === map.id ? { ...other, ...changed } : other));
         return true;
     };

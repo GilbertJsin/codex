@@ -42,6 +42,13 @@ body {
     font-weight: 500;
 }
 
+.dm .unsaved {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    color: #fcc8b2;
+    font-size: 0.875rem;
+}
+
 .dm .panes {
     display: flex;
     flex: 1;
@@ -269,7 +276,5 @@ body {
 }
 
 .grid-editor .box {
-    fill: rgb(255 0 212 / 15%);
-    stroke: #ff00d4;
     stroke-width: 2px;
 }
