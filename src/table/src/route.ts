@@ -3,7 +3,7 @@ export interface TableRoute {
     campaignID: string;
 }
 
-// A new screen also needs its path in src/routes/TableRoutes.ts and src/client/src/returnPath.ts.
+// A new screen also needs its path in src/routes/TableRoutes.ts, src/client/src/returnPath.ts and vite.config.ts.
 const TABLE_PATH = /^\/(dm|tabletop)\/([0-9a-f]{24})\/?$/;
 
 export const parseRoute = (pathname: string): TableRoute | null => {

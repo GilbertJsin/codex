@@ -1,15 +1,15 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
-import { parseRoute } from './src/route';
 
 const SERVER = 'http://localhost:3000';
 
-// Express serves the page at these paths (src/routes/TableRoutes.ts); the dev server has to as well.
+// Express serves the page at these paths (src/routes/TableRoutes.ts); the dev server has to as well,
+// whatever the id, so that the app can say a bad one is not available.
 const tableScreens = (): Plugin => ({
     name: 'table-screens',
     configureServer: (server) => {
         server.middlewares.use((req, _res, next) => {
-            if (parseRoute((req.url ?? '').split('?')[0])) req.url = '/table/';
+            if (/^\/(dm|tabletop)\//.test(req.url ?? '')) req.url = '/table/';
             next();
         });
     },
