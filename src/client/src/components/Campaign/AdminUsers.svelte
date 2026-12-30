@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { safePfpColor } from '../../pfpColor';
     import Dialog from '@smui/dialog';
     import axios from 'axios';
     import ANIMALS from '../../enum/SVGAnimals';
@@ -189,7 +190,7 @@
             {#each users as row (row._id)}
                 <user-row>
                     <div class="user-summary">
-                        <pfp style="background-color: #{row.settings.pfpColor};">
+                        <pfp style="background-color: #{safePfpColor(row.settings.pfpColor)};">
                             {@html `${ANIMALS[row.settings.pfpID] ?? ANIMALS['default']}`}
                         </pfp>
                         <span class="username">{row.username}</span>

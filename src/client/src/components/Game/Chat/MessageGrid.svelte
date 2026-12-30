@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { safePfpColor } from '../../../pfpColor';
     import { user } from "../../../stores";
     import SvelteMarkdown from 'svelte-markdown';
     import type MessageData from '../../../interfaces/MessageData';
@@ -42,7 +43,7 @@
     
     <div class="sender-pfp">
         {#if message && message.messageMode === MESSAGE_MODES.PUBLIC}
-            <pfp class='user-icon' style="background-color: #{message.senderInfo.settings.pfpColor};">
+            <pfp class='user-icon' style="background-color: #{safePfpColor(message.senderInfo.settings.pfpColor)};">
                 {@html `${ANIMALS[message.senderInfo.settings.pfpID] ?? ANIMALS['default']}`}
             </pfp>
         {:else}

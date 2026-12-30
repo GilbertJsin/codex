@@ -16,6 +16,8 @@ export const simplifyPlayerInfo = (player: UserDB) => {
 export const getInviteInfo = async (inviteCollection: Collection<Document> | undefined, inviteID: ObjectId) => {
     if (!inviteCollection) { return undefined }
     const inviteInfo = <Invite> await inviteCollection?.findOne({ _id: inviteID });
+    // deleting a campaign removes its invite first, so if the rest failed the invite can be gone
+    if (!inviteInfo) { return undefined }
 
     return {
         invite_code: inviteInfo.invite_code,

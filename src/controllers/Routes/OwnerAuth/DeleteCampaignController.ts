@@ -35,15 +35,13 @@ export default class DeleteCampaignController extends RouteController {
                 await invitesCollection.deleteOne({_id: campaignInfo.invite});
             }
     
-            const allUsersInCampaign = campaignInfo.players.concat([{playerID: campaignInfo.owner}]);
-    
-            // remove the campaign from all players documents; not the best design in terms of efficiency rn!
-            for (const userID of allUsersInCampaign) {
-                usersCollection.updateOne({_id: userID}, { $pull: { campaigns: campaignInfo._id }});
-            }
-    
             // remove campaign from the campaigns coll
             await campaignsCollection.deleteOne({ _id: campaignInfo._id });
+
+            // and from the campaign list of every User who has it. Only now, so that if the campaign can't be deleted its Campaign Owner
+            // still sees it and can try again; an id left behind here is skipped wherever the lists are read
+            await usersCollection.updateMany({ campaigns: campaignInfo._id }, <Document> { $pull: { campaigns: campaignInfo._id } }).catch(error =>
+                logger.error({ campaignID, error }, `failed removing campaign '${campaignID}' from its users' campaign lists`));
 
             // and any map added since the first time; from here on an upload finds the campaign gone (services/maps.ts)
             await deleteCampaignMaps(campaignInfo._id).catch(error =>
@@ -52,7 +50,7 @@ export default class DeleteCampaignController extends RouteController {
             // and everyone from its room
             announceCampaignRemoval({ kind: 'campaign-deleted', campaignID: campaignInfo._id.toString() });
 
-            logger.info({ campaignID, status: 404 }, `deleted campaign '${campaignID}' succesfully`);    
+            logger.info({ campaignID, status: 200 }, `deleted campaign '${campaignID}' succesfully`);    
             return this.res.status(200).send();
         }
         catch (error) {

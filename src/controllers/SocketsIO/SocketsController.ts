@@ -14,6 +14,7 @@ import LangModule from "../../services/LangModule";
 import MESSAGE_MODES from "../../enum/MESSAGE_MODES";
 import logger from "../../logger";
 import { CHAT_HELP } from "../../enum/CHAT_HELP";
+import { safeUserSettings } from "../../util/userSettings";
 
 // The Campaign Owner and the Players of one Campaign, by User id.
 type CampaignPeople = { campaignID: string, ownerID: string, playerIDs: string[] };
@@ -22,6 +23,8 @@ export default class SocketsController {
     private io: SocketIO;
     private diceHandler: DiceHandler;
     private langModule: LangModule;
+    // Per socket, settles once every chat message it has sent so far is dealt with. Weak, so it goes when the socket does.
+    private chatQueues = new WeakMap<CodexSocket, Promise<void>>();
 
     constructor(io: SocketIO) {
         this.io = io;
@@ -132,6 +135,20 @@ export default class SocketsController {
         return name !== null && (characterName === name || characterName === name.split(' ')[0]) ? characterName : '';
     }
 
+    // The sender's settings as stored now, so that a change made while connected shows in their next message.
+    // A failed lookup costs them their look, not the message.
+    private async settingsOf(sender: SocketUser) {
+        try {
+            const usersCollection = <Collection<Document>> await getCollection('users');
+            const user = await usersCollection.findOne({ _id: sender._id }, { projection: { settings: 1 } });
+            return safeUserSettings(user?.settings);
+        }
+        catch (error) {
+            logger.error({ error, userID: sender._id }, `could not look up the settings of user '${sender._id}' for a chat message`);
+            return safeUserSettings(null);
+        }
+    }
+
     // Puts the socket in the Campaign's room if its User is the Campaign Owner or a Player; events are addressed to people in that room.
     public async joinRoom(socket: CodexSocket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
         const userID = dataOf(socket).user._id.toString();
@@ -161,18 +178,28 @@ export default class SocketsController {
         ack({ ok: true });
     }
 
-    /**
-     * Checks if message starts with roll command; if it does, rolls the dice; adds timestamp to the message and sends it
-     */
-    public async handleMessage(senderSocket: CodexSocket, data: Partial<MessageData> | undefined) {
+    // Sends the message on once the socket's earlier ones are: each needs lookups, and must not overtake another meanwhile.
+    public handleMessage(senderSocket: CodexSocket, data: Partial<MessageData> | undefined) {
+        // checked now, not in its turn: a socket that has disconnected by then is in no room
         const roomID = this.joinedRoom(senderSocket, data?.gameID, 'chat-message');
         if (!roomID || typeof data?.messageText !== 'string') {
             return;
         }
         const messageData = <MessageData> data;
-        // the sender is whoever the token names; only their settings (how they look in the chat) come from the client
+        const earlier = this.chatQueues.get(senderSocket) ?? Promise.resolve();
+        this.chatQueues.set(senderSocket, earlier.then(() => this.sendMessage(senderSocket, roomID, messageData)).catch(error => {
+            const userID = dataOf(senderSocket).user._id;
+            logger.error({ error, userID, roomID }, `could not send a chat message of user '${userID}'`);
+        }));
+    }
+
+    /**
+     * Checks if message starts with roll command; if it does, rolls the dice; adds timestamp to the message and sends it
+     */
+    private async sendMessage(senderSocket: CodexSocket, roomID: string, messageData: MessageData) {
+        // the sender is whoever the token names, with the settings (how they look in the chat) stored for them
         const sender = dataOf(senderSocket).user;
-        messageData.senderInfo = { ...messageData.senderInfo, _id: sender._id.toString(), username: sender.username };
+        messageData.senderInfo = { _id: sender._id.toString(), username: sender.username, settings: await this.settingsOf(sender) };
         // roll results and language data are the server's to work out from the text, below
         delete messageData.rollResult;
         delete messageData.langData;

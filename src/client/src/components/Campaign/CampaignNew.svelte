@@ -35,7 +35,7 @@
                     _id: userInfo._id, 
                     username: userInfo.username, 
                     pfpID: userInfo.settings.pfpID, 
-                    pfpColor: userInfo.settings.pfpID
+                    pfpColor: userInfo.settings.pfpColor
                 }
             });
 
