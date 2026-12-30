@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Api } from './api';
-import { useOnlyFullScreenClick, useScreenAwake } from './displayWindow';
+import { useControlsShown, useFullScreen, useIgnoredInput, useScreenAwake } from './displayWindow';
 import { useTable } from './useTable';
 import type { ShownMap } from '../../interfaces/TableEvents';
 
@@ -38,15 +38,21 @@ const MapImage = ({ map }: { map: ShownMap }) => {
 // the connection has already cleared the screen; this closes it too, which browsers only allow if /dm opened it
 const close = () => window.close();
 
-// The Tabletop Display: nothing but the map, as it lies flat on the table under the Bases.
+// The Tabletop Display: nothing but the map, as it lies flat on the table under the Bases, and a button for setting the
+// window up that is only there while the mouse moves.
 const TabletopDisplay = ({ campaignID, api }: Props) => {
     const { state } = useTable('display', campaignID, api, close);
-    useOnlyFullScreenClick();
+    const { isFullScreen, toggle } = useFullScreen();
+    const controlsShown = useControlsShown();
+    useIgnoredInput();
     useScreenAwake();
 
     return (
-        <main className="tabletop">
+        <main className={controlsShown ? 'tabletop' : 'tabletop idle'}>
             {state?.shownMap && <MapImage key={state.shownMap.revision} map={state.shownMap} />}
+            {controlsShown && (
+                <button type="button" onClick={toggle}>{isFullScreen ? 'Exit full screen' : 'Full screen'}</button>
+            )}
         </main>
     );
 };

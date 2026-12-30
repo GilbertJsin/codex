@@ -38,7 +38,7 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
                     <span role="status">{displayStatus()}</span>
                     <button
                         type="button"
-                        title="Drag the window to the TV, then click it once to make it full screen"
+                        title="Drag the window to the TV, then press Full screen in its corner"
                         onClick={() => setBlocked(!openTabletopDisplay(campaignID))}
                     >
                         Open Tabletop Display

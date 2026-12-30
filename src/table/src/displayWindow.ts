@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 // Opens the Tabletop Display in a window of its own, to drag to the TV. The name makes a second click reuse that window.
 export const openTabletopDisplay = (campaignID: string): boolean => {
@@ -8,22 +8,64 @@ export const openTabletopDisplay = (campaignID: string): boolean => {
 };
 
 // People lean on the table and brush the TV: nothing they do to the window scrolls, zooms or selects anything.
-// A click makes it full screen, and once it is, does nothing.
-export const useOnlyFullScreenClick = () => {
+export const useIgnoredInput = () => {
     useEffect(() => {
         const ignore = (event: Event) => event.preventDefault();
-        const goFullScreen = () => {
-            if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-        };
         const ignored = ['wheel', 'touchmove', 'mousedown', 'contextmenu', 'dragstart', 'gesturestart'];
         // wheel and touch listeners on window can only prevent anything if they are not passive
         ignored.forEach(type => window.addEventListener(type, ignore, { passive: false }));
-        window.addEventListener('click', goFullScreen);
+        return () => ignored.forEach(type => window.removeEventListener(type, ignore));
+    }, []);
+};
+
+export const useFullScreen = () => {
+    const [isFullScreen, setIsFullScreen] = useState(document.fullscreenElement !== null);
+
+    useEffect(() => {
+        // also left with Esc
+        const changed = () => setIsFullScreen(document.fullscreenElement !== null);
+        document.addEventListener('fullscreenchange', changed);
+        return () => document.removeEventListener('fullscreenchange', changed);
+    }, []);
+
+    const toggle = () => {
+        const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+        done?.catch(() => {});
+    };
+    return { isFullScreen, toggle };
+};
+
+const CONTROLS_SHOWN_FOR = 3000;
+
+// Whether to show the window's controls: when it opens, and for a moment each time the mouse moves over it. In full
+// screen a touch doesn't count, as that is someone at the table.
+export const useControlsShown = () => {
+    const [shown, setShown] = useState(true);
+
+    useEffect(() => {
+        let hide: ReturnType<typeof setTimeout> | undefined;
+        const show = () => {
+            setShown(true);
+            clearTimeout(hide);
+            hide = setTimeout(() => setShown(false), CONTROLS_SHOWN_FOR);
+        };
+        const used = (event: PointerEvent) => {
+            if (event.pointerType === 'touch' && document.fullscreenElement) return;
+            // sent when something changes under a mouse that lies still, such as the map
+            if (event.type === 'pointermove' && !event.movementX && !event.movementY) return;
+            show();
+        };
+        show();
+        window.addEventListener('pointermove', used);
+        window.addEventListener('pointerdown', used);
         return () => {
-            ignored.forEach(type => window.removeEventListener(type, ignore));
-            window.removeEventListener('click', goFullScreen);
+            clearTimeout(hide);
+            window.removeEventListener('pointermove', used);
+            window.removeEventListener('pointerdown', used);
         };
     }, []);
+
+    return shown;
 };
 
 // Where the browser allows it, which takes HTTPS or localhost. The browser lets go of it whenever the window is hidden.
