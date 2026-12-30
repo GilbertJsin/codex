@@ -78,6 +78,8 @@ export default class GetGameController extends RouteController {
         const invitesCollection = await getCollection('invites');
 
         const campaignInfo = <Campaign> await campaignsCollection?.findOne({ _id: campaignID });
+        // a user's campaign list can still have the id of a deleted campaign
+        if (! campaignInfo) { return undefined }
 
         // get all character ids, if they exist (filters out all undefineds)
         const characterIds = campaignInfo.players.map( playerObj => playerObj.characterID).filter((character): character is ObjectId => !!character);
@@ -124,6 +126,10 @@ export default class GetGameController extends RouteController {
 
             const campaignID = new ObjectId(campaignIDString);
             const gameData = await this.getGameData(campaignID, user._id);
+            if (! gameData) {
+                logger.info({ userID: user._id, campaignID: campaignIDString, status: 404 }, `failed getting game data; campaign no longer exists`);
+                return this.res.status(404).end();
+            }
 
             logger.info({ userID: user._id, campaignID: campaignIDString, status: 200 }, `succesfully sent game data for campaign '${campaignIDString}'`);
             return this.res.status(200).send({ userInfo: {...simplifyPlayerInfo(user), gameData }});
