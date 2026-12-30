@@ -67,6 +67,19 @@ describe('a table screen', () => {
         expect(reloadedDm.view.state?.displayConnected).toBe(true);
     });
 
+    it("follows the shown map's grid as it is lined up, and says when it could not be changed", async () => {
+        const grid = { x: 1.5, y: 2, width: 10.25, height: 10, drawn: true, colour: '#000000', strength: 0.5 };
+        const [dm, tv] = [await live('owner'), await live('display')];
+        await dm.table.showMap(server.crypt);
+
+        expect(await dm.table.setGrid(server.crypt, grid)).toBe(true);
+        await until(() => tv.view.state?.shownMap?.grid != null && dm.view.state?.shownMap?.grid != null);
+
+        expect(tv.view.state?.shownMap).toMatchObject({ id: server.crypt, grid });
+        expect(dm.view.state?.shownMap).toMatchObject({ id: server.crypt, grid });
+        expect(await dm.table.setGrid(new ObjectId().toString(), grid)).toBe(false);
+    });
+
     it('says when a map could not be shown', async () => {
         const dm = await live('owner');
 

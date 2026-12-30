@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { Api } from './api';
 import { connectTable, type TableConnection, type TableEnd, type TableView } from './tableConnection';
-import type { TableChannel, TableOn } from '../../interfaces/TableEvents';
+import type { MapGrid, TableChannel, TableOn } from '../../interfaces/TableEvents';
 
 // The Campaign's table as one channel sees it, live for as long as the screen is open. onEnded must not change between renders.
 export const useTable = <Channel extends TableChannel>(
@@ -22,6 +22,7 @@ export const useTable = <Channel extends TableChannel>(
     }, [channel, campaignID, api, onEnded]);
 
     const showMap = useCallback(async (mapID: string | null) => await connection.current?.showMap(mapID) ?? false, []);
+    const setGrid = useCallback(async (mapID: string, grid: MapGrid) => await connection.current?.setGrid(mapID, grid) ?? false, []);
 
-    return { ...view, showMap };
+    return { ...view, showMap, setGrid };
 };

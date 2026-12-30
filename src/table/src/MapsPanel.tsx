@@ -1,28 +1,20 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Dispatch, type SetStateAction } from 'react';
 import type { Api, Result } from './api';
-
-// As in src/interfaces/MapDB.ts.
-type MapKind = 'to-scale' | 'fit-to-screen';
-
-// As src/util/mapAnswer.ts answers it.
-interface CampaignMap {
-    id: string;
-    name: string;
-    kind: MapKind;
-    width: number;
-    height: number;
-    thumbnailUrl: string;
-}
+import type { CampaignMap, MapKind } from './campaignMap';
 
 interface Props {
     campaignID: string;
     api: Api;
     signIn: () => void;
+    // null until they are loaded
+    maps: CampaignMap[] | null;
+    setMaps: Dispatch<SetStateAction<CampaignMap[] | null>>;
     // the one on the Tabletop Display
     shownMapID: string | null;
     canShow: boolean;
     // null to show no map any more; false if it could not be done
     showMap: (mapID: string | null) => Promise<boolean>;
+    onLineUpGrid: (mapID: string) => void;
 }
 
 // As in src/util/mapFields.ts.
@@ -42,9 +34,8 @@ const problemWith = (result: Exclude<Result<unknown>, { kind: 'ok' }>): string =
     return 'something went wrong. Try again.';
 };
 
-// The Campaign's maps: upload, show, rename, change kind and delete.
-const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Props) => {
-    const [maps, setMaps] = useState<CampaignMap[] | null>(null);
+// The Campaign's maps: upload, show, line up the grid, rename, change kind and delete.
+const MapsPanel = ({ campaignID, api, signIn, maps, setMaps, shownMapID, canShow, showMap, onLineUpGrid }: Props) => {
     const [uploading, setUploading] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
     // apart from the other, so that changing a map during an upload doesn't clear them
@@ -52,12 +43,13 @@ const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Pr
     const fileInput = useRef<HTMLInputElement>(null);
     const url = `/api/table/${campaignID}/maps`;
 
-    const load = useCallback(async () => {
+    const load = useCallback(async (): Promise<boolean> => {
         const result = await api.get<CampaignMap[]>(url);
         if (result.kind === 'ok') setMaps(result.data);
         else if (result.kind === 'sign-in') signIn();
         else setProblem('Could not load the maps. Reload to try again.');
-    }, [api, url, signIn]);
+        return result.kind === 'ok';
+    }, [api, url, signIn, setMaps]);
 
     useEffect(() => { load(); }, [load]);
 
@@ -90,8 +82,10 @@ const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Pr
         setProblem(null);
         const result = await api.patch<CampaignMap>(`${url}/${map.id}`, changes);
         if (!succeeded(result, `Could not change ${map.name}`, setProblem)) return false;
-        // only what this changed: another change may have been answered first
-        setMaps(current => current && current.map(other => other.id === map.id ? { ...other, ...changes } : other));
+        // only what this changed: another change may have been answered first. The grid comes and goes
+        // with the kind, and the grid editor with it, which then needs a new link to the image.
+        const changed = changes.kind ? { ...changes, grid: result.data.grid, imageUrl: result.data.imageUrl } : changes;
+        setMaps(current => current && current.map(other => other.id === map.id ? { ...other, ...changed } : other));
         return true;
     };
 
@@ -116,6 +110,12 @@ const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Pr
     const stopShowing = async (map: CampaignMap) => {
         setProblem(null);
         if (!await showMap(null)) setProblem(`Could not stop showing ${map.name}. Try again.`);
+    };
+
+    // Loads the maps again first: the link to the full image is only good for a short while.
+    const lineUpGrid = async (map: CampaignMap) => {
+        setProblem(null);
+        if (await load()) onLineUpGrid(map.id);
     };
 
     return (
@@ -159,8 +159,12 @@ const MapsPanel = ({ campaignID, api, signIn, shownMapID, canShow, showMap }: Pr
                                     Show
                                 </button>
                             )}
+                            {map.kind === 'to-scale' && (
+                                <button type="button" aria-label={`Line up the grid of ${map.name}`} onClick={() => lineUpGrid(map)}>Grid</button>
+                            )}
                             <button type="button" aria-label={`Delete ${map.name}`} onClick={() => remove(map)}>Delete</button>
                         </div>
+                        {map.kind === 'to-scale' && !map.grid && <p>No grid yet. It is shown fitted to the screen.</p>}
                     </li>
                 ))}
             </ul>

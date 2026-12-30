@@ -77,7 +77,7 @@ describe('show-map', () => {
         expect(await dm.ask('show-map', { mapID: table.crypt })).toEqual({ ok: true });
         await until(() => tv.facts.length > 0 && phone.facts.length > 0 && dm.facts.length > 1);
 
-        const shownMap = { id: table.crypt, revision: 'revision-of-crypt', imageUrl: expect.stringMatching(/^\/api\/map-files\/./) };
+        const shownMap = { id: table.crypt, revision: 'revision-of-crypt', imageUrl: expect.stringMatching(/^\/api\/map-files\/./), width: 30, height: 20, grid: null };
         expect(tv.facts).toEqual([['map-shown', { seq: 1, state: { shownMap } }]]);
         expect(phone.facts).toEqual([['map-shown', { seq: 1, state: { shownMap } }]]);
         expect(dm.facts).toEqual([
@@ -140,6 +140,85 @@ describe('show-map', () => {
         await settle();
 
         expect(elsewhere.facts).toEqual([]);
+    });
+});
+
+describe('set-grid', () => {
+    const grid = { x: 12.5, y: -3.25, width: 70.4, height: 69.6, drawn: true, colour: '#ffcc00', strength: 0.4 };
+
+    it('changes the shown map\'s grid on every channel, and is saved', async () => {
+        const [dm, tv, phone] = [await owner(), await display(), await player()];
+        await dm.ask('show-map', { mapID: table.crypt });
+
+        expect(await dm.ask('set-grid', { mapID: table.crypt, grid })).toEqual({ ok: true });
+        await until(() => tv.facts.length === 2 && phone.facts.length === 2 && dm.facts.length === 3);
+
+        expect(tv.facts[1]).toEqual(['grid-changed', { seq: 2, grid }]);
+        expect(phone.facts[1]).toEqual(['grid-changed', { seq: 2, grid }]);
+        expect(dm.facts[2]).toEqual(['grid-changed', { seq: 3, grid }]);
+        expect(await tv.ask('get-snapshot')).toMatchObject({ snapshot: { seq: 2, state: { shownMap: { id: table.crypt, grid } } } });
+        expect((await table.listMaps()).body).toMatchObject([{ id: table.crypt, grid }, { id: table.tower, grid: null }]);
+    });
+
+    it('saves the grid of a map that is not shown, and tells nobody until it is', async () => {
+        const [dm, tv] = [await owner(), await display()];
+        await dm.ask('show-map', { mapID: table.crypt });
+
+        expect(await dm.ask('set-grid', { mapID: table.tower, grid })).toEqual({ ok: true });
+        await settle();
+        expect(tv.facts).toHaveLength(1);
+
+        await dm.ask('show-map', { mapID: table.tower });
+        await until(() => tv.facts.length === 2);
+        expect(tv.facts[1]).toMatchObject(['map-shown', { state: { shownMap: { id: table.tower, grid } } }]);
+    });
+
+    it('is refused on the Display and Players channels, and changes nothing', async () => {
+        const [tv, phone] = [await display(), await player()];
+
+        expect(await tv.ask('set-grid', { mapID: table.crypt, grid })).toEqual({ ok: false, code: 'not_allowed' });
+        expect(await phone.ask('set-grid', { mapID: table.crypt, grid })).toEqual({ ok: false, code: 'not_allowed' });
+
+        expect((await table.listMaps()).body[0].grid).toBeNull();
+    });
+
+    it("refuses a map that is not the Campaign's", async () => {
+        const dm = await owner();
+        const elsewhere = await table.insertMap(table.otherCampaignID, 'elsewhere');
+
+        expect(await dm.ask('set-grid', { mapID: elsewhere, grid })).toEqual({ ok: false, code: 'no_such_map' });
+    });
+
+    it.each([
+        ['no grid', undefined],
+        ['squares of no width', { ...grid, width: 0 }],
+        ['squares too small to tell apart', { ...grid, height: 1 }],
+        ['a size that is text', { ...grid, width: '70' }],
+        ['an offset missing', { ...grid, x: undefined }],
+        ['an offset far off any map', { ...grid, y: 1e9 }],
+        ['a colour that is not one', { ...grid, colour: 'url(//example.com)' }],
+        ['a strength over 1', { ...grid, strength: 2 }],
+    ])('refuses %s', async (_, bad) => {
+        const dm = await owner();
+
+        expect(await dm.ask('set-grid', { mapID: table.crypt, grid: bad })).toEqual({ ok: false, code: 'invalid_request' });
+        expect((await table.listMaps()).body[0].grid).toBeNull();
+    });
+
+    it('is refused for a fit-to-screen map, and one that becomes that loses its grid on every screen', async () => {
+        const [dm, tv] = [await owner(), await display()];
+        await dm.ask('show-map', { mapID: table.crypt });
+        await dm.ask('set-grid', { mapID: table.crypt, grid });
+
+        expect((await table.changeMapKind(table.crypt, 'fit-to-screen')).body.grid).toBeNull();
+        await until(() => tv.facts.length === 3);
+        expect(tv.facts[2]).toMatchObject(['map-shown', { seq: 3, state: { shownMap: { id: table.crypt, grid: null } } }]);
+        expect(await dm.ask('set-grid', { mapID: table.crypt, grid })).toEqual({ ok: false, code: 'not_to_scale' });
+
+        // changed by mistake: the work of lining it up isn't lost
+        expect((await table.changeMapKind(table.crypt, 'to-scale')).body.grid).toEqual(grid);
+        await until(() => tv.facts.length === 4);
+        expect(tv.facts[3]).toMatchObject(['map-shown', { state: { shownMap: { grid } } }]);
     });
 });
 

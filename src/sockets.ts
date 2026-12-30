@@ -4,6 +4,7 @@ import TableController, { TableIO, TableSocket } from "./controllers/SocketsIO/T
 import SocketIO, { CodexSocket, dataOf, SocketUser } from "./interfaces/SocketIO";
 import logger from "./logger";
 import { onCampaignRemoval } from "./services/campaignRemovals";
+import { onMapKindChange } from "./services/mapKindChanges";
 import { onMapRemoval } from "./services/mapRemovals";
 import { sessionExists } from "./services/sessions";
 import { onSessionsEnded } from "./services/sessionsEnded";
@@ -104,6 +105,7 @@ export const setUpSockets = (io: SocketIO) => {
     });
 
     onCampaignRemoval(removal => tableController.peopleRemoved(removal));
+    onMapKindChange(({ campaignID, mapID }) => tableController.mapKindChanged(campaignID, mapID));
     onMapRemoval(({ campaignID, mapID }) => tableController.mapRemoved(campaignID, mapID));
 
     io.on("connection", (socket) => {

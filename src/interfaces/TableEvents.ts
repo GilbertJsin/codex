@@ -4,11 +4,32 @@
 // Who a fact is for: what ADR 0005 calls an audience. The Tabletop Display gets the Players' copy of everything.
 export type TableChannel = 'owner' | 'players' | 'display';
 
+// Where a to-scale map's squares are, in pixels of its image and as decimals. It says nothing of the screen's size.
+export interface MapGrid {
+    // the corner of a square
+    x: number,
+    y: number,
+    // of one square
+    width: number,
+    height: number,
+    // whether the lines are drawn on the Tabletop Display, as many images have their own
+    drawn: boolean,
+    // #rrggbb
+    colour: string,
+    // of the lines, up to 1 for solid
+    strength: number,
+}
+
 export interface ShownMap {
     id: string,
     // changes with the map's file, unlike imageUrl, which is a new short-lived link every time
     revision: string,
     imageUrl: string,
+    // of the image, in pixels
+    width: number,
+    height: number,
+    // null if it has none yet, and always for a fit-to-screen map
+    grid: MapGrid | null,
 }
 
 // The state of a Campaign's table as Players may see it, on the Players' and Tabletop Display's channels.
@@ -43,6 +64,8 @@ export type TableRefusal =
     // not a request this channel may make
     | 'not_allowed'
     | 'no_such_map'
+    // a fit-to-screen map has no grid
+    | 'not_to_scale'
     // the server's own trouble; the same request may work later
     | 'failed';
 
@@ -55,12 +78,16 @@ export interface TableRequests {
     'get-snapshot': Request<{}, { snapshot: TableSnapshot<PlayersTable | OwnerTable> }>,
     // the Campaign Owner's only; null to show no map any more
     'show-map': Request<{ mapID: string | null }>,
+    // the Campaign Owner's only; for any map of the Campaign, shown or not
+    'set-grid': Request<{ mapID: string, grid: MapGrid }>,
 }
 
 // Every fact has its channel's next number: a number skipped is a fact missed, and get-snapshot catches up.
 export interface TableFacts {
     // another map is shown, or none; everything on the table can change with it, so it is a new snapshot
     'map-shown': (fact: TableSnapshot<PlayersTable | OwnerTable>) => void,
+    // of the map that is shown; nothing is sent for the others
+    'grid-changed': (fact: { seq: number, grid: MapGrid }) => void,
     // the Campaign Owner's only
     'display-connected': (fact: { seq: number, connected: boolean }) => void,
 }

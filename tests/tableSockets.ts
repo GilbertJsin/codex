@@ -92,6 +92,8 @@ export const useTableServer = () => {
         deleteCampaign: () => asOwner(request(server.app).post('/api/delete-campaign')).send({ campaignID: server.campaignID }),
         kickPlayer: () => asOwner(request(server.app).post('/api/kick-player')).send({ campaignID: server.campaignID, playerID: playerID.toString() }),
         renameMap: (mapID: string, name: string) => asOwner(request(server.app).patch(`/api/table/${server.campaignID}/maps/${mapID}`)).send({ name }),
+        changeMapKind: (mapID: string, kind: string) => asOwner(request(server.app).patch(`/api/table/${server.campaignID}/maps/${mapID}`)).send({ kind }),
+        listMaps: () => asOwner(request(server.app).get(`/api/table/${server.campaignID}/maps`)),
         deleteMap: (mapID: string) => asOwner(request(server.app).delete(`/api/table/${server.campaignID}/maps/${mapID}`)),
     });
 };
