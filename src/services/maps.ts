@@ -2,7 +2,9 @@ import { Collection, ObjectId } from 'mongodb';
 import { getCollection } from '../db/Mongo';
 import Campaign from '../interfaces/Campaign';
 import MapDB from '../interfaces/MapDB';
+import { MapGrid } from '../interfaces/TableEvents';
 import { MapFileLink } from '../util/mapFileLink';
+import { announceMapKindChange } from './mapKindChanges';
 import { announceMapRemoval } from './mapRemovals';
 import { ImageProblem, removeMapFiles, storeMapImage } from './mapFiles';
 
@@ -37,8 +39,18 @@ export const addMap = async (campaignID: ObjectId, { name, kind }: NewMap, conte
     return map;
 };
 
-export const updateMap = async (campaignID: ObjectId, mapID: ObjectId, changes: Partial<NewMap>): Promise<MapDB | null> =>
-    (await (await mapsCollection()).findOneAndUpdate({ _id: mapID, campaignID }, { $set: changes }, { returnDocument: 'after' })).value;
+export const updateMap = async (campaignID: ObjectId, mapID: ObjectId, changes: Partial<NewMap>): Promise<MapDB | null> => {
+    const map = (await (await mapsCollection()).findOneAndUpdate({ _id: mapID, campaignID }, { $set: changes }, { returnDocument: 'after' })).value;
+    if (map && changes.kind) announceMapKindChange({ campaignID: campaignID.toString(), mapID: mapID.toString() });
+    return map;
+};
+
+export const setMapGrid = async (campaignID: ObjectId, mapID: ObjectId, grid: MapGrid): Promise<'set' | 'no-map' | 'not-to-scale'> => {
+    const maps = await mapsCollection();
+    const { matchedCount } = await maps.updateOne({ _id: mapID, campaignID, kind: 'to-scale' }, { $set: { grid } });
+    if (matchedCount) return 'set';
+    return await maps.findOne({ _id: mapID, campaignID }) ? 'not-to-scale' : 'no-map';
+};
 
 // Files first: if that fails the map is still listed, so deleting it can be tried again.
 const deleteMapAndFiles = async (map: MapDB) => {

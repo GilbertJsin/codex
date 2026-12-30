@@ -5,12 +5,13 @@ import { getCollection } from "../../db/Mongo";
 import Campaign from "../../interfaces/Campaign";
 import MapDB from "../../interfaces/MapDB";
 import { dataOf, SocketData } from "../../interfaces/SocketIO";
-import { OwnerTable, PlayersTable, TableAnswer, TableChannel, TableFacts, TableNotices, TableRequests, TableSnapshot } from "../../interfaces/TableEvents";
+import { MapGrid, OwnerTable, PlayersTable, TableAnswer, TableChannel, TableFacts, TableNotices, TableRequests, TableSnapshot } from "../../interfaces/TableEvents";
 import logger from "../../logger";
 import { CampaignRemoval } from "../../services/campaignRemovals";
-import { clearShownMap, findShownMap, setShownMap, unsetShownMap } from "../../services/maps";
+import { clearShownMap, findShownMap, setMapGrid, setShownMap, unsetShownMap } from "../../services/maps";
 import { CampaignRole, campaignRole } from "../../util/campaignRole";
 import { mapFileUrl } from "../../util/mapFileLink";
+import { mapGrid } from "../../util/mapGrid";
 import { DataOf, TABLE_REQUESTS } from "../../util/tableRequests";
 import { createTaskQueues } from "../../util/taskQueues";
 
@@ -47,6 +48,7 @@ export default class TableController {
         });
         this.onRequest(socket, 'get-snapshot', CHANNELS, (campaignID, channel) => this.getSnapshot(campaignID, channel));
         this.onRequest(socket, 'show-map', ['owner'], (campaignID, _, { mapID }) => this.showMap(campaignID, mapID));
+        this.onRequest(socket, 'set-grid', ['owner'], (campaignID, _, { mapID, grid }) => this.setGrid(campaignID, mapID, grid));
 
         socket.on('disconnect', () => {
             const joined = dataOf(socket).table;
@@ -58,6 +60,14 @@ export default class TableController {
     public async mapRemoved(campaignID: string, mapID: string) {
         await this.inTurn(campaignID, async () => {
             if (await unsetShownMap(new ObjectId(campaignID), new ObjectId(mapID))) this.publishShownMap(campaignID, null);
+        });
+    }
+
+    // A shown map gains or loses its grid with its kind.
+    public async mapKindChanged(campaignID: string, mapID: string) {
+        await this.inTurn(campaignID, async () => {
+            const shown = await findShownMap(new ObjectId(campaignID));
+            if (shown?._id.toString() === mapID) this.publishShownMap(campaignID, shown);
         });
     }
 
@@ -162,6 +172,20 @@ export default class TableController {
         return { ok: true };
     }
 
+    private async setGrid(campaignID: string, mapID: string, grid: MapGrid): Promise<TableAnswer> {
+        const result = await setMapGrid(new ObjectId(campaignID), new ObjectId(mapID), grid);
+        if (result === 'no-map') return { ok: false, code: 'no_such_map' };
+        if (result === 'not-to-scale') return { ok: false, code: 'not_to_scale' };
+
+        const shown = await findShownMap(new ObjectId(campaignID));
+        if (shown?._id.toString() === mapID) {
+            for (const channel of CHANNELS) {
+                this.io.to(channelRoom(campaignID, channel)).emit('grid-changed', { seq: ++this.table(campaignID).seq[channel], grid });
+            }
+        }
+        return { ok: true };
+    }
+
     private table(campaignID: string): LiveTable {
         let table = this.tables.get(campaignID);
         if (!table) {
@@ -173,7 +197,14 @@ export default class TableController {
 
     // The channel's copy of the state. What only the Campaign Owner may see is added to theirs, never taken out of the others'.
     private stateFor(channel: TableChannel, campaignID: string, map: MapDB | null): PlayersTable | OwnerTable {
-        const shownMap = map && { id: map._id.toString(), revision: map.revision, imageUrl: mapFileUrl(map, 'image') };
+        const shownMap = map && {
+            id: map._id.toString(),
+            revision: map.revision,
+            imageUrl: mapFileUrl(map, 'image'),
+            width: map.width,
+            height: map.height,
+            grid: mapGrid(map),
+        };
         return channel === 'owner' ? { shownMap, displayConnected: this.table(campaignID).displayConnected } : { shownMap };
     }
 
