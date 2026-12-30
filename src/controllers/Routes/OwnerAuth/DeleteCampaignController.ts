@@ -38,7 +38,7 @@ export default class DeleteCampaignController extends RouteController {
             // remove campaign from the campaigns coll
             await campaignsCollection.deleteOne({ _id: campaignInfo._id });
 
-            // and from the campaign list of every User who has it. Only now, so that if the campaign can't be deleted its owner
+            // and from the campaign list of every User who has it. Only now, so that if the campaign can't be deleted its Campaign Owner
             // still sees it and can try again; an id left behind here is skipped wherever the lists are read
             await usersCollection.updateMany({ campaigns: campaignInfo._id }, <Document> { $pull: { campaigns: campaignInfo._id } }).catch(error =>
                 logger.error({ campaignID, error }, `failed removing campaign '${campaignID}' from its users' campaign lists`));

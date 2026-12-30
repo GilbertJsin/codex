@@ -23,6 +23,8 @@ export default class SocketsController {
     private io: SocketIO;
     private diceHandler: DiceHandler;
     private langModule: LangModule;
+    // Per socket, settles once every chat message it has sent so far is dealt with. Weak, so it goes when the socket does.
+    private chatQueues = new WeakMap<CodexSocket, Promise<void>>();
 
     constructor(io: SocketIO) {
         this.io = io;
@@ -176,15 +178,25 @@ export default class SocketsController {
         ack({ ok: true });
     }
 
-    /**
-     * Checks if message starts with roll command; if it does, rolls the dice; adds timestamp to the message and sends it
-     */
-    public async handleMessage(senderSocket: CodexSocket, data: Partial<MessageData> | undefined) {
+    // Sends the message on once the socket's earlier ones are: each needs lookups, and must not overtake another meanwhile.
+    public handleMessage(senderSocket: CodexSocket, data: Partial<MessageData> | undefined) {
+        // checked now, not in its turn: a socket that has disconnected by then is in no room
         const roomID = this.joinedRoom(senderSocket, data?.gameID, 'chat-message');
         if (!roomID || typeof data?.messageText !== 'string') {
             return;
         }
         const messageData = <MessageData> data;
+        const earlier = this.chatQueues.get(senderSocket) ?? Promise.resolve();
+        this.chatQueues.set(senderSocket, earlier.then(() => this.sendMessage(senderSocket, roomID, messageData)).catch(error => {
+            const userID = dataOf(senderSocket).user._id;
+            logger.error({ error, userID, roomID }, `could not send a chat message of user '${userID}'`);
+        }));
+    }
+
+    /**
+     * Checks if message starts with roll command; if it does, rolls the dice; adds timestamp to the message and sends it
+     */
+    private async sendMessage(senderSocket: CodexSocket, roomID: string, messageData: MessageData) {
         // the sender is whoever the token names, with the settings (how they look in the chat) stored for them
         const sender = dataOf(senderSocket).user;
         messageData.senderInfo = { _id: sender._id.toString(), username: sender.username, settings: await this.settingsOf(sender) };

@@ -105,7 +105,7 @@ describe("a User whose campaign list still has the id of a deleted Campaign", ()
         expect(await dashboardCampaigns(playerID)).toEqual(['Tomb of the Serpent Kings']);
     });
 
-    it("gets 404 for its game, as for any Campaign they are not in", async () => {
+    it("gets 404 when opening it, as for any Campaign they are not in", async () => {
         expect((await get(`/api/game/${campaignID}`, playerID)).status).toBe(404);
         expect((await get(`/api/game/${otherCampaignID}`, playerID)).status).toBe(200);
     });

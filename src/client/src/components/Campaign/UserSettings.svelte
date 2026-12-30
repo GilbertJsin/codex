@@ -65,6 +65,10 @@
 
     const colorCallback = (colorChange) => {
         const rgba = colorChange.detail;
+        // the picker sends NaN for a click at the far left of its hue bar
+        if (![rgba.r, rgba.g, rgba.b].every(Number.isFinite)) {
+            return;
+        }
         settingsEditObj.pfpColor = rgbToHex(rgba.r, rgba.g, rgba.b);
     }
 

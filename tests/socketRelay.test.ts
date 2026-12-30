@@ -1,10 +1,11 @@
 import { createServer, Server as HttpServer } from 'http';
 import { AddressInfo } from 'net';
-import { ObjectId } from 'mongodb';
+import { Collection, ObjectId } from 'mongodb';
 import { Server } from 'socket.io';
 import { io as connectClient, Socket as ClientSocket } from 'socket.io-client';
 import { setUpSockets } from '../src/sockets';
 import { getCollection } from '../src/db/Mongo';
+import logger from '../src/logger';
 import MESSAGE_MODES from '../src/enum/MESSAGE_MODES';
 import { insertUser, makeSocketToken, useTestDB, usersCollection } from './helpers';
 
@@ -245,6 +246,99 @@ describe('chat-message', () => {
         expect(await playerGets).toMatchObject({ messageText: '/r d20', rollResult: expect.anything() });
         await settle();
         expect(ownerGot).toEqual([]);
+    });
+});
+
+describe('chat-messages sent in a burst', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    // Holds up the first lookup of a User's settings, which every message needs, until the promise settles.
+    const holdUpFirstSettingsLookup = (userID: ObjectId, until: Promise<unknown>) => {
+        const findOne = Collection.prototype.findOne;
+        let heldUp = false;
+        jest.spyOn(Collection.prototype, 'findOne').mockImplementation(async function (this: Collection, ...args: any[]) {
+            if (!heldUp && this.collectionName === 'users' && userID.equals(args[0]?._id)) {
+                heldUp = true;
+                await until;
+            }
+            return (<any> findOne).apply(this, args);
+        });
+    };
+
+    const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+    const texts = (got: unknown[][]) => got.map(([data]) => (<{ messageText: string }> data).messageText);
+
+    it("arrive in the order they were sent, whatever each one has to look up", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGot = received(owner, 'chat-message');
+        holdUpFirstSettingsLookup(playerID, wait(100));
+
+        player.emit('chat-message', message({ messageText: 'one' }));
+        player.emit('chat-message', message({ messageText: 'two', messageMode: MESSAGE_MODES.GM }));
+        player.emit('chat-message', message({ messageText: 'three' }));
+        await wait(400);
+
+        expect(texts(ownerGot)).toEqual(['one', 'two', 'three']);
+    });
+
+    it("still arrive when one before them fails", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGot = received(owner, 'chat-message');
+        const logged = jest.spyOn(logger, 'error');
+        // only a whisper reads the Campaign
+        const findOne = Collection.prototype.findOne;
+        jest.spyOn(Collection.prototype, 'findOne').mockImplementation(async function (this: Collection, ...args: any[]) {
+            if (this.collectionName === 'campaigns') throw new Error('database unavailable');
+            return (<any> findOne).apply(this, args);
+        });
+
+        player.emit('chat-message', message({ messageText: 'lost', messageMode: MESSAGE_MODES.GM }));
+        player.emit('chat-message', message({ messageText: 'two' }));
+        player.emit('chat-message', message({ messageText: 'three' }));
+        await wait(300);
+
+        expect(texts(ownerGot)).toEqual(['two', 'three']);
+        expect(logged).toHaveBeenCalledWith(expect.objectContaining({ userID: playerID }), expect.stringContaining('chat message'));
+    });
+
+    it("all arrive when the sender disconnects while the server is still working on them", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGot = received(owner, 'chat-message');
+        let letGo = () => {};
+        holdUpFirstSettingsLookup(playerID, new Promise<void>(resolve => letGo = resolve));
+
+        player.emit('chat-message', message({ messageText: 'one' }));
+        player.emit('chat-message', message({ messageText: 'two' }));
+        // the server has both by now, but has sent neither on
+        await settle();
+        player.disconnect();
+        await settle();
+        letGo();
+        await settle();
+
+        expect(texts(ownerGot)).toEqual(['one', 'two']);
+    });
+
+    it("do not hold up another User's messages", async () => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGot = received(owner, 'chat-message');
+        let letGo = () => {};
+        holdUpFirstSettingsLookup(playerID, new Promise<void>(resolve => letGo = resolve));
+
+        player.emit('chat-message', message({ messageText: 'held up' }));
+        await settle();
+        owner.emit('chat-message', message({ messageText: 'not held up' }));
+        await settle();
+        expect(texts(ownerGot)).toEqual(['not held up']);
+
+        letGo();
+        await settle();
+        expect(texts(ownerGot)).toEqual(['not held up', 'held up']);
     });
 });
 
