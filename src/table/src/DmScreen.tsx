@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import type { Api } from './api';
 import MapsPanel from './MapsPanel';
 import type { TableEnd } from './tableConnection';
-import { openTabletopDisplay } from './tabletopWindow';
+import { openTabletopDisplay } from './displayWindow';
 import { useTable } from './useTable';
 
 interface Props {

@@ -6,7 +6,7 @@ import { MapFileLink } from '../util/mapFileLink';
 import { announceMapRemoval } from './mapRemovals';
 import { ImageProblem, removeMapFiles, storeMapImage } from './mapFiles';
 
-// A Campaign's maps: the maps collection and the files in MAPS_DIR, kept in step.
+// A Campaign's maps: the maps collection and the files in MAPS_DIR, kept in step, and which one is shown.
 // Every lookup but a signed link's goes by the Campaign as well as the map, so a map id from another Campaign finds nothing.
 
 const mapsCollection = async () => <Collection<MapDB>> <unknown> await getCollection('maps');

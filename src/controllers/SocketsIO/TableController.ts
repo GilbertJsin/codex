@@ -50,7 +50,7 @@ export default class TableController {
 
         socket.on('disconnect', () => {
             const joined = dataOf(socket).table;
-            if (joined?.channel === 'display') this.inTurn(joined.campaignID, async () => this.checkDisplay(joined.campaignID));
+            if (joined?.channel === 'display') this.inTurn(joined.campaignID, async () => this.updateDisplayConnected(joined.campaignID));
         });
     }
 
@@ -122,7 +122,7 @@ export default class TableController {
         if (typeof ack === 'function') ack(answer);
     }
 
-    // Checked only here: a socket is on a channel only while its User may be, as peopleRemoved takes it off.
+    // Checked only here: peopleRemoved takes a socket off its channel when its User is kicked or the Campaign deleted.
     private async join(socket: TableSocket, { campaignID, channel }: DataOf<'join-table'>): Promise<TableAnswer> {
         if (dataOf(socket).table) return { ok: false, code: 'already_joined' };
 
@@ -136,9 +136,12 @@ export default class TableController {
         // gone while the Campaign was read: joining now would leave it in the room for good
         if (!socket.connected) return { ok: false, code: 'failed' };
 
+        // a join to another Campaign, which has a queue of its own, got there first
+        if (dataOf(socket).table) return { ok: false, code: 'already_joined' };
+
         socket.data.table = { campaignID, channel };
         socket.join(channelRoom(campaignID, channel));
-        if (channel === 'display') this.checkDisplay(campaignID);
+        if (channel === 'display') this.updateDisplayConnected(campaignID);
         return { ok: true };
     }
 
@@ -179,7 +182,7 @@ export default class TableController {
     }
 
     // Tells the Campaign Owner when the first Tabletop Display connects and when the last one is gone.
-    private checkDisplay(campaignID: string) {
+    private updateDisplayConnected(campaignID: string) {
         const table = this.table(campaignID);
         const connected = this.io.sockets.adapter.rooms.has(channelRoom(campaignID, 'display'));
         if (connected === table.displayConnected) return;

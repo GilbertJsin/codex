@@ -14,7 +14,7 @@ const route = parseRoute(window.location.pathname);
 // replace, so Back doesn't land here again and bounce to sign-in
 const signIn = () => { if (route) window.location.replace(signInUrl(route)); };
 
-const isTabletop = route?.screen === 'tabletop';
+const isTabletopDisplay = route?.screen === 'tabletop';
 
 const App = () => {
     const [table, setTable] = useState<Result<Table> | null>(route ? null : { kind: 'not-available' });
@@ -33,7 +33,7 @@ const App = () => {
     }, []);
 
     // nothing but black on the TV, even while it opens
-    if (!table) return isTabletop ? <main className="tabletop" /> : <p className="message">Loading…</p>;
+    if (!table) return isTabletopDisplay ? <main className="tabletop" /> : <p className="message">Loading…</p>;
     if (table.kind === 'error') return <p className="message">Something went wrong. Reload to try again.</p>;
     if (table.kind !== 'ok' || !route) return <p className="message">This page is not available.</p>;
 

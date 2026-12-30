@@ -54,6 +54,22 @@ describe('joining a channel', () => {
     });
 });
 
+describe('joining two Campaigns at once', () => {
+    it('gets a socket onto one of them only, so that being removed from it leaves nothing behind', async () => {
+        const client = await table.connected(table.ownerID);
+
+        const answers = await Promise.all([
+            table.ask(client, 'join-table', { campaignID: table.campaignID, channel: 'owner' }),
+            table.ask(client, 'join-table', { campaignID: table.otherCampaignID, channel: 'display' }),
+        ]);
+
+        expect(answers.filter(answer => answer.ok)).toHaveLength(1);
+        expect(answers).toContainEqual({ ok: false, code: 'already_joined' });
+        const [socket] = await table.io.fetchSockets();
+        expect([...socket.rooms].filter(room => room.startsWith('table:'))).toHaveLength(1);
+    });
+});
+
 describe('show-map', () => {
     it('shows the map on every channel, each with its own copy', async () => {
         const [dm, tv, phone] = [await owner(), await display(), await player()];

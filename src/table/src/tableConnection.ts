@@ -85,6 +85,7 @@ export const connectTable = <Channel extends TableChannel>(
     // Facts are ignored until the snapshot is here: it includes every one that comes before it.
     const catchUp = () => {
         live = false;
+        changed();
         ask<{ snapshot: TableSnapshot<State> }>('get-snapshot', {}, (answer) => {
             if (!answer.ok) return later(join);
             snapshot = answer.snapshot;
@@ -150,7 +151,11 @@ export const connectTable = <Channel extends TableChannel>(
         const code = error.data?.code;
         if (code === 'password_change_required' || (code === 'invalid_token' && refreshed)) end('signed-out');
         else if (code === 'invalid_token') refreshAndConnect();
-        else if (!socket.active) later(() => socket.connect());
+        else {
+            // Codex couldn't be reached, perhaps for longer than the refreshed token lasts
+            refreshed = false;
+            if (!socket.active) later(() => socket.connect());
+        }
     });
 
     socket.connect();

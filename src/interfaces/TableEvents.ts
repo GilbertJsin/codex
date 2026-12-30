@@ -1,7 +1,7 @@
 // The events of the table screens (docs/adr/0005), written once: used by the server and, as types only, by src/table.
 // A client sends requests, each answered through its acknowledgement; the server sends out what came of them as facts.
 
-// Who a fact is for. The Tabletop Display gets the Players' copy of everything.
+// Who a fact is for: what ADR 0005 calls an audience. The Tabletop Display gets the Players' copy of everything.
 export type TableChannel = 'owner' | 'players' | 'display';
 
 export interface ShownMap {
@@ -11,7 +11,7 @@ export interface ShownMap {
     imageUrl: string,
 }
 
-// The state of a Campaign's table as Players may see it, on the Players' and Display channels.
+// The state of a Campaign's table as Players may see it, on the Players' and Tabletop Display's channels.
 export interface PlayersTable {
     shownMap: ShownMap | null,
 }

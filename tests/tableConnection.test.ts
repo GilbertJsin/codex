@@ -1,3 +1,4 @@
+import { EventEmitter } from 'events';
 import { ObjectId } from 'mongodb';
 import { announceSessionsEnded } from '../src/services/sessionsEnded';
 import type { TableChannel, TableOn } from '../src/interfaces/TableEvents';
@@ -17,6 +18,7 @@ const open = async <Channel extends TableChannel>(channel: Channel, options: { t
     const screen = {
         socket, sessionID, token, goodToken,
         view: <{ state: TableOn[Channel] | null, live: boolean }> { state: null, live: false },
+        views: <boolean[]> [],
         ended: <string[]> [],
         refreshes: 0,
         table: <ReturnType<typeof connectTable>> <unknown> undefined,
@@ -29,7 +31,7 @@ const open = async <Channel extends TableChannel>(channel: Channel, options: { t
             screen.refreshes++;
             return options.refresh ? options.refresh() : 'refreshed';
         },
-        onChange: view => { screen.view = view; },
+        onChange: view => { screen.view = view; screen.views.push(view.live); },
         onEnded: reason => { screen.ended.push(reason); },
     });
     return screen;
@@ -60,6 +62,9 @@ describe('a table screen', () => {
 
         const reloaded = await live('display');
         expect(shownOn(reloaded)).toBe(server.crypt);
+        const reloadedDm = await live('owner');
+        expect(shownOn(reloadedDm)).toBe(server.crypt);
+        expect(reloadedDm.view.state?.displayConnected).toBe(true);
     });
 
     it('says when a map could not be shown', async () => {
@@ -92,6 +97,8 @@ describe('a table screen', () => {
         await settle();
 
         expect(tv.view).toEqual({ state: { shownMap: null }, live: true });
+        // and says it is behind until it has caught up
+        expect(tv.views.slice(-2)).toEqual([false, true]);
     });
 
     it('keeps its picture while the connection is dropped, then catches up with what it missed', async () => {
@@ -155,6 +162,23 @@ describe('when its access token has expired', () => {
 
         expect(tv.ended).toEqual(['signed-out']);
         expect(tv.refreshes).toBe(1);
+    });
+});
+
+describe('an outage straight after a refresh', () => {
+    it('refreshes again when the token has expired by the time Codex is back, rather than signing out', async () => {
+        const socket = Object.assign(new EventEmitter(), { connect: jest.fn(), disconnect: jest.fn(), active: true, timeout: () => ({ emit: () => {} }) });
+        const [refresh, onEnded] = [jest.fn(async () => <const> 'refreshed'), jest.fn()];
+        connectTable(socket, { campaignID: server.campaignID, channel: 'display', refresh, onChange: () => {}, onEnded });
+        const refused = Object.assign(new Error('invalid_token'), { data: { code: 'invalid_token' } });
+
+        socket.emit('connect_error', refused);
+        await until(() => socket.connect.mock.calls.length === 2);
+        socket.emit('connect_error', new Error('websocket error'));
+        socket.emit('connect_error', refused);
+
+        expect(refresh).toHaveBeenCalledTimes(2);
+        expect(onEnded).not.toHaveBeenCalled();
     });
 });
 
