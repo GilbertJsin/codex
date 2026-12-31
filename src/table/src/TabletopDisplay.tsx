@@ -4,7 +4,6 @@ import CalibrationPattern from './CalibrationPattern';
 import { useLinkToDm } from './displayLink';
 import { fitPlacement, startView, viewPlacement } from './displayView';
 import { useControlsShown, useFullScreen, useIgnoredInput, useScreenAwake, useWindowSize } from './displayWindow';
-import GridLines from './GridLines';
 import MapImage from './MapImage';
 import { useSavedTvs } from './savedTvs';
 import { useTable } from './useTable';
@@ -27,9 +26,7 @@ const DisplayedMap = ({ map }: { map: ShownMap }) => {
 
     return (
         <div className="map" style={{ width, height, transform: `matrix(${matrix.join(', ')})` }}>
-            <MapImage key={map.revision} map={map}>
-                {grid?.drawn && <GridLines image={map} grid={grid} colour={grid.colour} strength={grid.strength} />}
-            </MapImage>
+            <MapImage key={map.revision} map={map} />
         </div>
     );
 };

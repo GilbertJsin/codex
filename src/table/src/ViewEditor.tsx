@@ -2,7 +2,6 @@ import { useState, type PointerEvent } from 'react';
 import type { CalibratedTv } from './calibration';
 import { frameOnMap, inchesOf, movedBy, roomAround, sameView, startView, turned, withinMap } from './displayView';
 import type { GridPlace, Point, Size } from './grid';
-import GridLines from './GridLines';
 import MapImage from './MapImage';
 import { useZoom } from './useZoom';
 import ZoomButtons from './ZoomButtons';
@@ -62,10 +61,11 @@ const ViewEditor = ({ map, name, isToScale, tv, canSend, send }: Props) => {
     const size = tv && inchesOf(tv.look.fullScreen, tv.pixelsPerInch);
     const framed = grid && size && { grid, size };
     const live = grid && (map.view ?? startView(grid, map));
-    const prepared = grid && live && (draft ? withinMap(grid, map, draft) : live);
-    const isSent = !live || !prepared || sameView(live, prepared);
+    // not the live one either, if the grid has since changed so much that it is off the map
+    const prepared = grid && live && withinMap(grid, map, draft ?? live);
+    const isUnchanged = !live || !prepared || sameView(live, prepared);
 
-    const room = framed ? roomAround(framed.grid, map, framed.size) : NO_ROOM;
+    const room = framed ? roomAround(framed.grid, framed.size) : NO_ROOM;
     const whole = { width: map.width + 2 * room.x, height: map.height + 2 * room.y };
     const { viewport, onScroll, scale, ...zoom } = useZoom(whole);
 
@@ -115,15 +115,15 @@ const ViewEditor = ({ map, name, isToScale, tv, canSend, send }: Props) => {
                 {framed && prepared && (
                     <>
                         <button type="button" onClick={() => prepare(turned(prepared))}>Turn 90°</button>
-                        <button type="button" disabled={isSent} onClick={() => setDraft(null)}>Reset</button>
-                        <button type="button" className="send" disabled={isSent || sending || !canSend} onClick={sendPrepared}>Send</button>
+                        <button type="button" disabled={!draft || isUnchanged} onClick={() => setDraft(null)}>Reset</button>
+                        <button type="button" className="send" disabled={isUnchanged || sending || !canSend} onClick={sendPrepared}>Send</button>
                     </>
                 )}
             </div>
 
             {framed && (
                 <p role="status">
-                    {isSent
+                    {isUnchanged
                         ? 'The frame is what the TV shows. Drag it to prepare another part; the thick side is the top of the TV.'
                         : 'Not sent yet. The dashed frame is what the TV shows now.'}
                 </p>
@@ -136,7 +136,7 @@ const ViewEditor = ({ map, name, isToScale, tv, canSend, send }: Props) => {
                 </p>
             )}
             <div role="alert">
-                {failed && <p className="problem">Could not send it to the TV. Try again.</p>}
+                {failed && !isUnchanged && <p className="problem">Could not send it to the TV. Try again.</p>}
             </div>
 
             <div ref={viewport} className="viewport" onScroll={onScroll}>
@@ -146,13 +146,11 @@ const ViewEditor = ({ map, name, isToScale, tv, canSend, send }: Props) => {
                             className="map"
                             style={{ left: room.x * scale, top: room.y * scale, width: map.width * scale, height: map.height * scale }}
                         >
-                            <MapImage map={map}>
-                                {grid?.drawn && <GridLines image={map} grid={grid} colour={grid.colour} strength={grid.strength} />}
-                            </MapImage>
+                            <MapImage map={map} />
                         </div>
                         {framed && live && prepared && preparedFrame && (
                             <svg className="frames" viewBox={`${-room.x} ${-room.y} ${whole.width} ${whole.height}`}>
-                                {!isSent && <Frame kind="live" view={live} {...framed} />}
+                                {!isUnchanged && <Frame kind="live" view={live} {...framed} />}
                                 <Frame kind="prepared" view={prepared} {...framed} />
                                 <rect
                                     className="handle"

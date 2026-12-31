@@ -107,15 +107,17 @@ describe('the frame over the map', () => {
         expect(withinMap(grid, image, { x: -9, y: 99, rotation: 270 })).toEqual({ x: 0, y: 30, rotation: 270 });
     });
 
-    it('has room around the map to hang over, and to be seen whole around a small map', () => {
-        // a quarter of 48 squares
-        const large = roomAround(grid, { width: 7040, height: 6960 }, tv);
-        expect(large.x).toBeCloseTo(12 * 70.4, 6);
-        expect(large.y).toBeCloseTo(12 * 69.6, 6);
+    it('is seen whole however far it hangs over', () => {
+        const room = roomAround(grid, tv);
 
-        // 10 by 10 squares: 19 to each side, and 2 to spare
-        const small = roomAround(grid, { width: 704, height: 696 }, tv);
-        expect(small.x).toBeCloseTo(21 * 70.4, 6);
-        expect(small.y).toBeCloseTo(21 * 69.6, 6);
+        for (const corner of [{ x: -99, y: -99 }, { x: 99, y: 99 }]) {
+            for (const rotation of ROTATIONS) {
+                const frame = frameOnMap(grid, withinMap(grid, image, { ...corner, rotation }), tv);
+                expect(frame.x).toBeGreaterThan(-room.x);
+                expect(frame.y).toBeGreaterThan(-room.y);
+                expect(frame.x + frame.width).toBeLessThan(2841 + room.x);
+                expect(frame.y + frame.height).toBeLessThan(2104.5 + room.y);
+            }
+        }
     });
 });

@@ -1,22 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import GridLines from './GridLines';
 import type { ShownMap } from '../../interfaces/TableEvents';
-
-interface Props {
-    map: ShownMap;
-    // what lies over the image, once there is one
-    children?: ReactNode;
-}
 
 const RETRY_AFTER = 2000;
 
-// The shown map's image, stretched over its box. Every snapshot has a new link to the same file, and following each
-// would load the image again and again. So this keeps the link it has until that fails, then tries again with the
-// latest one. Give it the map's revision as its key.
-const MapImage = ({ map, children }: Props) => {
+// The shown map's image, and its grid lines if they are drawn, stretched over its box. Every snapshot has a new link to
+// the same file, and following each would load the image again and again. So this keeps the link it has until that
+// fails, then tries again with the latest one. Give it the map's revision as its key.
+const MapImage = ({ map }: { map: ShownMap }) => {
     const [url, setUrl] = useState(map.imageUrl);
     const [failures, setFailures] = useState(0);
     const [failed, setFailed] = useState(false);
     const [loaded, setLoaded] = useState(false);
+    const { grid } = map;
     const latestUrl = useRef(map.imageUrl);
 
     useEffect(() => { latestUrl.current = map.imageUrl; }, [map.imageUrl]);
@@ -44,7 +40,7 @@ const MapImage = ({ map, children }: Props) => {
                 onLoad={() => setLoaded(true)}
                 onError={() => setFailed(true)}
             />
-            {loaded && children}
+            {loaded && grid?.drawn && <GridLines image={map} grid={grid} colour={grid.colour} strength={grid.strength} />}
         </>
     );
 };

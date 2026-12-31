@@ -88,10 +88,10 @@ export const turned = (view: DisplayView): DisplayView => ({ ...view, rotation: 
 export const sameView = (one: DisplayView, other: DisplayView): boolean =>
     one.x === other.x && one.y === other.y && one.rotation === other.rotation;
 
-// How much to show around the map on /dm, on each side and in image pixels: for the frame to hang over, and to be seen
-// whole around a map smaller than the TV. The same whichever way the frame is turned, so that turning it doesn't zoom.
-export const roomAround = (grid: GridPlace, image: Size, tv: Size): Point => {
-    const longest = Math.max(tv.width, tv.height);
-    const along = (squares: number) => Math.max(longest / 4, (longest - squares) / 2 + 2);
-    return { x: along(image.width / grid.width) * grid.width, y: along(image.height / grid.height) * grid.height };
+// How much to show around the map on /dm, on each side and in image pixels, so that the frame is seen whole with its
+// middle on the map's very edge. The same whichever way the frame is turned, so that turning it doesn't zoom.
+export const roomAround = (grid: GridPlace, tv: Size): Point => {
+    // and a square to spare
+    const squares = Math.max(tv.width, tv.height) / 2 + 1;
+    return { x: squares * grid.width, y: squares * grid.height };
 };

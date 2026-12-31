@@ -67,6 +67,7 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
         setLiningUpID(mapID);
     };
 
+    // not there if it was added in another window, always as a to-scale map
     const shownInList = maps?.find(map => map.id === shownMap?.id);
     const editing = calibrating || liningUp !== undefined;
 
@@ -136,7 +137,7 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
                                     key={`${shownMap.id} ${shownMap.revision}`}
                                     map={shownMap}
                                     name={shownInList?.name ?? null}
-                                    isToScale={shownInList?.kind === 'to-scale'}
+                                    isToScale={maps !== null && shownInList?.kind !== 'fit-to-screen'}
                                     tv={tv}
                                     canSend={live}
                                     send={view => setView(shownMap.id, view)}
