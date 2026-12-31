@@ -1,11 +1,15 @@
 import { Canvas } from '@react-three/fiber';
 import { useCallback, useEffect, useState } from 'react';
 import type { Api } from './api';
+import { isFullScreen, looksTheSame, tvInUse, withoutTv, withTv } from './calibration';
+import CalibrationSetup from './CalibrationSetup';
 import type { CampaignMap } from './campaignMap';
 import GridEditor from './GridEditor';
 import MapsPanel from './MapsPanel';
 import type { TableEnd } from './tableConnection';
+import { useDisplayLink } from './displayLink';
 import { openTabletopDisplay } from './displayWindow';
+import { useSavedTvs } from './savedTvs';
 import { useTable } from './useTable';
 import type { MapGrid } from '../../interfaces/TableEvents';
 
@@ -51,6 +55,17 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
 
     const retryGrid = async ({ map, grid }: { map: CampaignMap, grid: MapGrid }) => gridSettled(map, await saveGrid(map, grid), grid);
 
+    const { look, showPattern } = useDisplayLink(campaignID);
+    const { saved: savedTvs, change: changeTvs } = useSavedTvs();
+    const [calibrating, setCalibrating] = useState(false);
+    const tv = tvInUse(savedTvs);
+    const tvChanged = tv !== null && look !== null && isFullScreen(look) && !looksTheSame(tv.look, look);
+
+    const lineUpGrid = (mapID: string) => {
+        setCalibrating(false);
+        setLiningUpID(mapID);
+    };
+
     const displayStatus = () => {
         if (!live || !state) return 'Connecting…';
         if (state.displayConnected) return 'Tabletop Display connected';
@@ -71,10 +86,26 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
                     >
                         Open Tabletop Display
                     </button>
+                    {savedTvs.tvs.length > 0 && (
+                        <select aria-label="TV in use" value={tv?.name ?? ''} onChange={event => changeTvs(saved => ({ ...saved, inUse: event.target.value }))}>
+                            {!tv && <option value="">Choose a TV</option>}
+                            {savedTvs.tvs.map(({ name: tvName, approximate }) => (
+                                <option key={tvName} value={tvName}>{approximate ? `${tvName} (approximate)` : tvName}</option>
+                            ))}
+                        </select>
+                    )}
+                    <button type="button" onClick={() => setCalibrating(true)}>Calibrate TV</button>
                 </header>
                 <div role="alert">
+                    {tvChanged && !calibrating && (
+                        <p className="notice">
+                            The TV’s zoom or resolution has changed since {tv.name} was calibrated. Change it back, or recalibrate.
+                            Zooming this window zooms the TV too.{' '}
+                            <button type="button" onClick={() => setCalibrating(true)}>Recalibrate</button>
+                        </p>
+                    )}
                     {unsaved && (
-                        <p className="unsaved">
+                        <p className="notice">
                             The last change to the grid of {unsaved.map.name} was not saved.{' '}
                             <button type="button" disabled={!live} onClick={() => retryGrid(unsaved)}>Try again</button>{' '}
                             <button type="button" onClick={() => setUnsaved(null)}>Dismiss</button>
@@ -91,10 +122,20 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
                         shownMapID={state?.shownMap?.id ?? null}
                         canShow={live}
                         showMap={showMap}
-                        onLineUpGrid={setLiningUpID}
+                        onLineUpGrid={lineUpGrid}
                     />
                     <div className="scene">
-                        {liningUp ? (
+                        {calibrating ? (
+                            <CalibrationSetup
+                                look={look}
+                                tvs={savedTvs.tvs}
+                                name={tv?.name ?? 'TV'}
+                                save={calibrated => changeTvs(saved => withTv(saved, calibrated))}
+                                forget={forgotten => changeTvs(saved => withoutTv(saved, forgotten))}
+                                showPattern={showPattern}
+                                onClose={() => setCalibrating(false)}
+                            />
+                        ) : liningUp ? (
                             <GridEditor
                                 key={liningUp.id}
                                 map={liningUp}
