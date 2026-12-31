@@ -219,12 +219,24 @@ describe('joining a Campaign room', () => {
 
         it("answers failed and takes the socket back out when the Campaign can't be read again after it joined", async () => {
             const owner = await connected(ownerID);
+            const logged = jest.spyOn(logger, 'error');
             failCampaignRead(2);
 
             expect(await join(owner, { roomID: campaignID })).toEqual({ ok: false, code: 'failed' });
 
             expect(await roomsOf(owner)).not.toContain(campaignID);
+            expect(logged).toHaveBeenCalledWith(expect.objectContaining({ error: expect.any(Error), userID: ownerID.toString() }), expect.stringContaining('join'));
             expect(await join(owner, { roomID: campaignID })).toEqual({ ok: true });
+        });
+
+        it("answers failed and takes out a socket that was already in the room when it joins again", async () => {
+            const owner = await connected(ownerID);
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: true });
+            failCampaignRead(1);
+
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: false, code: 'failed' });
+
+            expect(await roomsOf(owner)).not.toContain(campaignID);
         });
     });
 });

@@ -84,7 +84,7 @@ export default class SocketsController {
 
     // Runs a character event's handler; if it fails, such as on a database read, the event is logged and dropped.
     // Never rejects: nothing catches an event's rejection, and an unhandled one stops Codex.
-    private async orDrop(socket: CodexSocket, event: string, roomID: unknown, run: () => Promise<void>) {
+    private async logAndDropOnFailure(socket: CodexSocket, event: string, roomID: unknown, run: () => Promise<void>) {
         try {
             await run();
         }
@@ -107,15 +107,15 @@ export default class SocketsController {
     }
 
     public async changeCharacter(socket: CodexSocket, data: Partial<ChangeCharacterEmit> | undefined) {
-        await this.orDrop(socket, 'change-character', data?.roomID, () => this.relayCharacter(socket, 'change-character', data));
+        await this.logAndDropOnFailure(socket, 'change-character', data?.roomID, () => this.relayCharacter(socket, 'change-character', data));
     }
 
     public async addCharacter(socket: CodexSocket, data: Partial<AddCharacterEmit> | undefined) {
-        await this.orDrop(socket, 'add-character', data?.roomID, () => this.relayCharacter(socket, 'add-character', { ...data, to: 'owner' }));
+        await this.logAndDropOnFailure(socket, 'add-character', data?.roomID, () => this.relayCharacter(socket, 'add-character', { ...data, to: 'owner' }));
     }
 
     public async deleteCharacter(socket: CodexSocket, data: Partial<DeleteCharacterEmit> | undefined) {
-        await this.orDrop(socket, 'delete-character', data?.roomID, () => this.relayDeletion(socket, data));
+        await this.logAndDropOnFailure(socket, 'delete-character', data?.roomID, () => this.relayDeletion(socket, data));
     }
 
     // Tells the Campaign Owner, the sender and the Player it names, if the sender may address them, of a deleted character.
@@ -174,6 +174,8 @@ export default class SocketsController {
         catch (error) {
             const userID = dataOf(socket).user._id.toString();
             logger.error({ error, userID, roomID: data?.roomID }, `could not let user '${userID}' join a socket room`);
+            // nobody stays in the room unchecked; only a Campaign's room, never one of the socket's own, such as its User's
+            if (typeof data?.roomID === 'string' && ObjectId.isValid(data.roomID)) socket.leave(data.roomID);
             ack({ ok: false, code: 'failed' });
         }
     }
@@ -198,15 +200,8 @@ export default class SocketsController {
 
         // A kick or a deletion announced while the Campaign was read took out of the room whoever was in it then,
         // which was not yet this socket; read it again now the socket is in, so that one can't slip through.
-        let stillIn = false;
-        try {
-            stillIn = isIn(await this.getCampaignPeople(roomID));
-        }
-        finally {
-            // also when that read failed: nobody stays in the room unchecked
-            if (!stillIn) socket.leave(roomID);
-        }
-        if (!stillIn) {
+        if (!isIn(await this.getCampaignPeople(roomID))) {
+            socket.leave(roomID);
             return refuse();
         }
 
