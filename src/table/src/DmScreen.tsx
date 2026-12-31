@@ -11,6 +11,7 @@ import { useDisplayLink } from './displayLink';
 import { openTabletopDisplay } from './displayWindow';
 import { useSavedTvs } from './savedTvs';
 import { useTable } from './useTable';
+import ViewEditor from './ViewEditor';
 import type { MapGrid } from '../../interfaces/TableEvents';
 
 interface Props {
@@ -27,7 +28,7 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
         if (reason === 'signed-out') signIn();
         else onNotAvailable();
     }, [signIn, onNotAvailable]);
-    const { state, live, showMap, setGrid } = useTable('owner', campaignID, api, onEnded);
+    const { state, live, showMap, setGrid, setView } = useTable('owner', campaignID, api, onEnded);
     const [blocked, setBlocked] = useState(false);
     const [maps, setMaps] = useState<CampaignMap[] | null>(null);
     const [liningUpID, setLiningUpID] = useState<string | null>(null);
@@ -65,6 +66,9 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
         setCalibrating(false);
         setLiningUpID(mapID);
     };
+
+    const shownInList = maps?.find(map => map.id === shownMap?.id);
+    const editing = calibrating || liningUp !== undefined;
 
     const displayStatus = () => {
         if (!live || !state) return 'Connecting…';
@@ -125,6 +129,20 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
                         onLineUpGrid={lineUpGrid}
                     />
                     <div className="scene">
+                        {/* only covered by the others, so that a prepared view isn't lost */}
+                        <div className={editing ? 'covered' : 'uncovered'}>
+                            {shownMap ? (
+                                <ViewEditor
+                                    key={`${shownMap.id} ${shownMap.revision}`}
+                                    map={shownMap}
+                                    name={shownInList?.name ?? null}
+                                    isToScale={shownInList?.kind === 'to-scale'}
+                                    tv={tv}
+                                    canSend={live}
+                                    send={view => setView(shownMap.id, view)}
+                                />
+                            ) : <Canvas />}
+                        </div>
                         {calibrating ? (
                             <CalibrationSetup
                                 look={look}
@@ -143,7 +161,7 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
                                 onSettled={(saved, grid) => gridSettled(liningUp, saved, grid)}
                                 onClose={() => setLiningUpID(null)}
                             />
-                        ) : <Canvas />}
+                        ) : null}
                     </div>
                 </div>
             </main>

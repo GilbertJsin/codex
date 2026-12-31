@@ -56,8 +56,20 @@ body {
 }
 
 .dm .scene {
+    position: relative;
     flex: 1;
     min-width: 0;
+}
+
+/* keeps its size while covered, and so its zoom and scroll position */
+.dm .covered,
+.dm .uncovered {
+    position: absolute;
+    inset: 0;
+}
+
+.dm .covered {
+    visibility: hidden;
 }
 
 .maps {
@@ -179,15 +191,21 @@ body {
     right: 1rem;
 }
 
-.tabletop img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+.tabletop .map {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
     pointer-events: none;
 }
 
-.tabletop img[hidden] {
+.map-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.map-image[hidden] {
     display: none;
 }
 
@@ -210,6 +228,7 @@ body {
 }
 
 .grid-editor,
+.view-editor,
 .calibration {
     display: flex;
     flex-direction: column;
@@ -221,6 +240,7 @@ body {
 }
 
 .grid-editor h2,
+.view-editor h2,
 .calibration h2 {
     flex: 1;
     min-width: 0;
@@ -231,26 +251,30 @@ body {
 }
 
 .grid-editor p,
+.view-editor p,
 .calibration p {
     margin: 0;
 }
 
 .grid-editor .problem,
+.view-editor .problem,
 .calibration .problem {
     color: #fcc8b2;
 }
 
 .grid-editor .tools,
+.view-editor .tools,
 .calibration .tools,
 .calibration label,
 .grid-editor label,
-.grid-editor .zoom {
+.zoom {
     display: flex;
     align-items: center;
     gap: 0.5rem;
 }
 
 .grid-editor .tools,
+.view-editor .tools,
 .calibration .tools {
     flex-wrap: wrap;
     /* so that starting a box doesn't move the map */
@@ -262,7 +286,8 @@ body {
     width: 6rem;
 }
 
-.grid-editor .viewport {
+.grid-editor .viewport,
+.view-editor .viewport {
     flex: 1;
     min-height: 0;
     overflow: auto;
@@ -285,6 +310,56 @@ body {
 
 .grid-editor .box {
     stroke-width: 2px;
+}
+
+.view-editor .send:enabled {
+    background: #fcc8b2;
+    color: #1b1b1e;
+}
+
+.view-editor .whole {
+    position: relative;
+    margin: 0 auto;
+    overflow: hidden;
+    user-select: none;
+}
+
+.view-editor .map {
+    position: absolute;
+}
+
+.view-editor .frames {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.view-editor .frame rect,
+.view-editor .frame line {
+    fill: none;
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+}
+
+.view-editor .frame .top {
+    stroke-width: 6px;
+}
+
+.view-editor .live {
+    stroke: #6ec6ff;
+    stroke-dasharray: 8 6;
+}
+
+.view-editor .prepared {
+    stroke: #ffb000;
+}
+
+.view-editor .handle {
+    fill: #ffb000;
+    fill-opacity: 0.08;
+    cursor: move;
+    touch-action: none;
 }
 
 .calibration {

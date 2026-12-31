@@ -4,6 +4,7 @@ import { gridFromBox, gridFromSquaresAcross, screenToImage, type GridPlace, type
 import GridLines from './GridLines';
 import { latestOnly } from './latestOnly';
 import { useZoom } from './useZoom';
+import ZoomButtons from './ZoomButtons';
 import type { MapGrid } from '../../interfaces/TableEvents';
 
 interface Props {
@@ -89,7 +90,7 @@ const GridEditor = ({ map, saveGrid, onSettled, onClose }: Props) => {
         return fits;
     };
 
-    const { viewport, onScroll, scale, zoomIn, zoomOut, zoomToWhole } = useZoom(map);
+    const { viewport, onScroll, scale, ...zoom } = useZoom(map);
 
     const pointOn = (event: PointerEvent<HTMLElement>): Point => {
         const { left, top, width, height } = event.currentTarget.getBoundingClientRect();
@@ -125,11 +126,7 @@ const GridEditor = ({ map, saveGrid, onSettled, onClose }: Props) => {
         <section className="grid-editor" aria-label={`Grid of ${map.name}`}>
             <div className="tools">
                 <h2>{map.name}</h2>
-                <span className="zoom">
-                    <button type="button" aria-label="Zoom out" disabled={!zoomOut} onClick={() => zoomOut?.()}>−</button>
-                    <button type="button" onClick={zoomToWhole}>Whole map</button>
-                    <button type="button" aria-label="Zoom in" disabled={!zoomIn} onClick={() => zoomIn?.()}>+</button>
-                </span>
+                <ZoomButtons {...zoom} />
                 <button type="button" onClick={onClose}>Done</button>
             </div>
 

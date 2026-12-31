@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
 import type { Api } from './api';
+import { tvInUse } from './calibration';
 import CalibrationPattern from './CalibrationPattern';
 import { useLinkToDm } from './displayLink';
-import { useControlsShown, useFullScreen, useIgnoredInput, useScreenAwake } from './displayWindow';
+import { fitPlacement, startView, viewPlacement } from './displayView';
+import { useControlsShown, useFullScreen, useIgnoredInput, useScreenAwake, useWindowSize } from './displayWindow';
 import GridLines from './GridLines';
+import MapImage from './MapImage';
+import { useSavedTvs } from './savedTvs';
 import { useTable } from './useTable';
 import type { ShownMap } from '../../interfaces/TableEvents';
 
@@ -12,35 +15,22 @@ interface Props {
     api: Api;
 }
 
-const RETRY_AFTER = 2000;
+// An inch to a square, once the TV is calibrated and the map has a grid; until then, and for a fit-to-screen map, the
+// whole map as large as fits.
+const DisplayedMap = ({ map }: { map: ShownMap }) => {
+    const screen = useWindowSize();
+    const tv = tvInUse(useSavedTvs().saved);
+    const { grid } = map;
+    const { width, height, matrix } = tv && grid
+        ? viewPlacement(grid, map, map.view ?? startView(grid, map), tv.pixelsPerInch, screen)
+        : fitPlacement(map, screen);
 
-// Every snapshot has a new link to the same file, and following each would load the image again and again. So this
-// keeps the link it has until that fails, then tries again with the latest one.
-const MapImage = ({ map }: { map: ShownMap }) => {
-    const [url, setUrl] = useState(map.imageUrl);
-    const [failures, setFailures] = useState(0);
-    const [failed, setFailed] = useState(false);
-    const [loaded, setLoaded] = useState(false);
-    const latestUrl = useRef(map.imageUrl);
-
-    useEffect(() => { latestUrl.current = map.imageUrl; }, [map.imageUrl]);
-
-    useEffect(() => {
-        if (!failed) return;
-        const retry = setTimeout(() => {
-            setUrl(latestUrl.current);
-            setFailures(count => count + 1);
-            setFailed(false);
-        }, RETRY_AFTER);
-        return () => clearTimeout(retry);
-    }, [failed]);
-
-    // the key makes it a new element, as the same one with the same link wouldn't load again
     return (
-        <>
-            <img key={failures} src={url} alt="" hidden={failed} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-            {loaded && map.grid?.drawn && <GridLines image={map} grid={map.grid} colour={map.grid.colour} strength={map.grid.strength} />}
-        </>
+        <div className="map" style={{ width, height, transform: `matrix(${matrix.join(', ')})` }}>
+            <MapImage key={map.revision} map={map}>
+                {grid?.drawn && <GridLines image={map} grid={grid} colour={grid.colour} strength={grid.strength} />}
+            </MapImage>
+        </div>
     );
 };
 
@@ -59,7 +49,7 @@ const TabletopDisplay = ({ campaignID, api }: Props) => {
 
     return (
         <main className={controlsShown ? 'tabletop' : 'tabletop idle'}>
-            {state?.shownMap && <MapImage key={state.shownMap.revision} map={state.shownMap} />}
+            {state?.shownMap && <DisplayedMap map={state.shownMap} />}
             {pattern && <CalibrationPattern pattern={pattern} />}
             {controlsShown && (
                 <button type="button" onClick={toggle}>{isFullScreen ? 'Exit full screen' : 'Full screen'}</button>

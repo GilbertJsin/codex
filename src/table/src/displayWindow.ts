@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { Size } from './grid';
 
 // Opens the Tabletop Display in a window of its own, to drag to the TV. The name makes a second click reuse that window.
 export const openTabletopDisplay = (campaignID: string): boolean => {
@@ -33,6 +34,22 @@ export const useFullScreen = () => {
         done?.catch(() => {});
     };
     return { isFullScreen, toggle };
+};
+
+const windowSize = (): Size => ({ width: window.innerWidth, height: window.innerHeight });
+
+export const useWindowSize = (): Size => {
+    const [size, setSize] = useState(windowSize);
+
+    useEffect(() => {
+        const changed = () => setSize(windowSize());
+        // it may have changed before this listened
+        changed();
+        window.addEventListener('resize', changed);
+        return () => window.removeEventListener('resize', changed);
+    }, []);
+
+    return size;
 };
 
 const CONTROLS_SHOWN_FOR = 3000;

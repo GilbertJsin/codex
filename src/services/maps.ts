@@ -2,7 +2,7 @@ import { Collection, ObjectId } from 'mongodb';
 import { getCollection } from '../db/Mongo';
 import Campaign from '../interfaces/Campaign';
 import MapDB from '../interfaces/MapDB';
-import { MapGrid } from '../interfaces/TableEvents';
+import { DisplayView, MapGrid } from '../interfaces/TableEvents';
 import { MapFileLink } from '../util/mapFileLink';
 import { announceMapKindChange } from './mapKindChanges';
 import { announceMapRemoval } from './mapRemovals';
@@ -50,6 +50,15 @@ export const setMapGrid = async (campaignID: ObjectId, mapID: ObjectId, grid: Ma
     const { matchedCount } = await maps.updateOne({ _id: mapID, campaignID, kind: 'to-scale' }, { $set: { grid } });
     if (matchedCount) return 'set';
     return await maps.findOne({ _id: mapID, campaignID }) ? 'not-to-scale' : 'no-map';
+};
+
+export const setMapView = async (campaignID: ObjectId, mapID: ObjectId, view: DisplayView): Promise<'set' | 'no-map' | 'not-to-scale' | 'no-grid'> => {
+    const maps = await mapsCollection();
+    const { matchedCount } = await maps.updateOne({ _id: mapID, campaignID, kind: 'to-scale', grid: { $exists: true } }, { $set: { view } });
+    if (matchedCount) return 'set';
+    const map = await maps.findOne({ _id: mapID, campaignID });
+    if (!map) return 'no-map';
+    return map.kind === 'to-scale' ? 'no-grid' : 'not-to-scale';
 };
 
 // Files first: if that fails the map is still listed, so deleting it can be tried again.
