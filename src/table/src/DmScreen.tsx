@@ -1,7 +1,7 @@
 import { Canvas } from '@react-three/fiber';
 import { useCallback, useEffect, useState } from 'react';
 import type { Api } from './api';
-import { isFullScreen, looksTheSame, tvInUse, withoutTv, withTv } from './calibration';
+import { hasFullScreen, looksTheSame, tvInUse, withInUse, withoutTv, withTv } from './calibration';
 import CalibrationSetup from './CalibrationSetup';
 import type { CampaignMap } from './campaignMap';
 import GridEditor from './GridEditor';
@@ -59,7 +59,7 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
     const { saved: savedTvs, change: changeTvs } = useSavedTvs();
     const [calibrating, setCalibrating] = useState(false);
     const tv = tvInUse(savedTvs);
-    const tvChanged = tv !== null && look !== null && isFullScreen(look) && !looksTheSame(tv.look, look);
+    const tvChanged = tv !== null && look !== null && hasFullScreen(look) && !looksTheSame(tv.look, look);
 
     const lineUpGrid = (mapID: string) => {
         setCalibrating(false);
@@ -87,7 +87,7 @@ const DmScreen = ({ name, campaignID, api, signIn, onNotAvailable }: Props) => {
                         Open Tabletop Display
                     </button>
                     {savedTvs.tvs.length > 0 && (
-                        <select aria-label="TV in use" value={tv?.name ?? ''} onChange={event => changeTvs(saved => ({ ...saved, inUse: event.target.value }))}>
+                        <select aria-label="TV in use" value={tv?.name ?? ''} onChange={event => changeTvs(saved => withInUse(saved, event.target.value))}>
                             {!tv && <option value="">Choose a TV</option>}
                             {savedTvs.tvs.map(({ name: tvName, approximate }) => (
                                 <option key={tvName} value={tvName}>{approximate ? `${tvName} (approximate)` : tvName}</option>

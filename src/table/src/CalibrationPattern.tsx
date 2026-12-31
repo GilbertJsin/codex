@@ -1,4 +1,4 @@
-import { inchLines, tenSquares } from './calibration';
+import { inchLines, tenSquares, toScreenPixel } from './calibration';
 import type { Pattern } from './displayLink';
 
 const BAR_THICKNESS = 40;
@@ -7,7 +7,7 @@ const LINE = 2;
 const Bar = ({ direction, length }: { direction: 'across' | 'down', length: number }) => {
     const { innerWidth, innerHeight, devicePixelRatio } = window;
     // on whole pixels of the screen, so that both ends are sharp
-    const centred = (room: number, size: number) => Math.round((room - size) / 2 * devicePixelRatio) / devicePixelRatio;
+    const centred = (room: number, size: number) => toScreenPixel((room - size) / 2, devicePixelRatio);
     const size = direction === 'across' ? { width: length, height: BAR_THICKNESS } : { width: BAR_THICKNESS, height: length };
     return <rect className="bar" x={centred(innerWidth, size.width)} y={centred(innerHeight, size.height)} {...size} />;
 };
@@ -17,7 +17,7 @@ interface Stretch {
     to: number;
 }
 
-// Its lines are where the ten squares start and end: from one line to the same edge of the other is ten inches.
+// Its lines are where the squares to measure start and end: from one line to the same edge of the other.
 const Outline = ({ x, y }: { x: Stretch, y: Stretch }) => (
     <g className="outline">
         {[x.from, x.to].map((at, i) => <rect key={`x${i}`} x={at} y={y.from} width={LINE} height={y.to - y.from + LINE} />)}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import {
-    barLength, inchLines, isFullScreen, looksTheSame, parseInches, roughPixelsPerInch, tapedPixelsPerInch, tenSquares,
+    barLengths, hasFullScreen, inchLines, looksTheSame, parseInches, roughPixelsPerInch, tapedPixelsPerInch, tenSquares,
     type CalibratedTv, type FullScreenLook, type PixelsPerInch, type ScreenLook,
 } from './calibration';
 import type { Pattern } from './displayLink';
@@ -27,8 +27,7 @@ const NOT_INCHES = 'Type the length in inches, such as 43.125 or 43 1/8.';
 
 const patternOf = (look: FullScreenLook, measuring: Measuring): Pattern => {
     if (measuring.step === 'check') return { kind: 'check', pixelsPerInch: measuring.pixelsPerInch };
-    const { width, height } = look.fullScreen;
-    return { kind: 'bar', direction: measuring.step, length: barLength(measuring.step === 'across' ? width : height, look.devicePixelRatio) };
+    return { kind: 'bar', direction: measuring.step, length: barLengths(look)[measuring.step] };
 };
 
 interface InchesFormProps {
@@ -71,7 +70,7 @@ const CalibrationSetup = ({ look, tvs, name: startName, save, forget, showPatter
     // the name of the TV to forget, once asked; window.confirm can end the Tabletop Display's full screen
     const [forgetting, setForgetting] = useState<string | null>(null);
 
-    const ready = look && isFullScreen(look) ? look : null;
+    const ready = look && hasFullScreen(look) ? look : null;
     const changed = started !== null && ready !== null && !looksTheSame(started, ready);
     const tvName = name.trim();
 
@@ -99,9 +98,7 @@ const CalibrationSetup = ({ look, tvs, name: startName, save, forget, showPatter
 
     const downTaped = (across: number, down: number) => {
         if (!started) return;
-        const { fullScreen, devicePixelRatio } = started;
-        const bars = { across: barLength(fullScreen.width, devicePixelRatio), down: barLength(fullScreen.height, devicePixelRatio) };
-        const pixelsPerInch = tapedPixelsPerInch(bars, { across, down });
+        const pixelsPerInch = tapedPixelsPerInch(barLengths(started), { across, down });
         if (pixelsPerInch) go({ step: 'check', pixelsPerInch });
         else setProblem(`${across} inches across and ${down} down can’t both be right. Measure again, and check that the TV’s picture isn’t stretched.`);
     };

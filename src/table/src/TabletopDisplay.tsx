@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Api } from './api';
 import CalibrationPattern from './CalibrationPattern';
-import { useCalibrationPattern } from './displayLink';
+import { useLinkToDm } from './displayLink';
 import { useControlsShown, useFullScreen, useIgnoredInput, useScreenAwake } from './displayWindow';
 import GridLines from './GridLines';
 import { useTable } from './useTable';
@@ -53,7 +53,7 @@ const TabletopDisplay = ({ campaignID, api }: Props) => {
     const { state } = useTable('display', campaignID, api, close);
     const { isFullScreen, toggle } = useFullScreen();
     const controlsShown = useControlsShown();
-    const pattern = useCalibrationPattern(campaignID);
+    const pattern = useLinkToDm(campaignID);
     useIgnoredInput();
     useScreenAwake();
 

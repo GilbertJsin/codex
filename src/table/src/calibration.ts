@@ -1,4 +1,5 @@
-// The calibration of the Tabletop Display: how many CSS pixels make an inch on the TV's glass, which no browser can say.
+// The calibration of the Tabletop Display: how many CSS pixels make an inch on the TV's glass, which no browser can say,
+// and the TVs this browser remembers it for.
 // Kept free of React and the browser so it can be tested.
 import type { Size } from './grid';
 
@@ -28,7 +29,8 @@ export const roughPixelsPerInch = (fullScreen: Size, diagonal: number): PixelsPe
     return { across: perInch, down: perInch };
 };
 
-const toScreenPixel = (length: number, devicePixelRatio: number) => Math.round(length * devicePixelRatio) / devicePixelRatio;
+// To the nearest whole pixel of the screen itself, where a line is sharp.
+export const toScreenPixel = (length: number, devicePixelRatio: number) => Math.round(length * devicePixelRatio) / devicePixelRatio;
 
 // How long to draw the bar that is measured, on a window this wide or high. The longer it is, the less a misread
 // sixteenth of an inch matters.
@@ -72,9 +74,13 @@ export interface FullScreenLook {
 // Until the window is full screen nobody can say whether the TV still matches its calibration, or which screen it is on.
 export type ScreenLook = Omit<FullScreenLook, 'fullScreen'> & { fullScreen: Size | null };
 
-export const isFullScreen = (look: ScreenLook): look is FullScreenLook => look.fullScreen !== null;
+export const hasFullScreen = (look: ScreenLook): look is FullScreenLook => look.fullScreen !== null;
 
 const sameSize = (one: Size, other: Size) => one.width === other.width && one.height === other.height;
+
+// The bars to measure on a screen that looks like this, as drawn and as reckoned with.
+export const barLengths = ({ fullScreen, devicePixelRatio }: FullScreenLook): AcrossAndDown =>
+    ({ across: barLength(fullScreen.width, devicePixelRatio), down: barLength(fullScreen.height, devicePixelRatio) });
 
 // Whether a calibration made with one still holds with the other. TV settings, such as overscan, can't be seen from here.
 export const looksTheSame = (one: FullScreenLook, other: FullScreenLook): boolean =>
@@ -100,6 +106,8 @@ export interface SavedTvs {
 export const NO_TVS: SavedTvs = { inUse: null, tvs: [] };
 
 export const tvInUse = ({ inUse, tvs }: SavedTvs): CalibratedTv | null => tvs.find(tv => tv.name === inUse) ?? null;
+
+export const withInUse = (saved: SavedTvs, name: string): SavedTvs => ({ ...saved, inUse: name });
 
 // Puts it in use, in place of any with the same name.
 export const withTv = ({ tvs }: SavedTvs, tv: CalibratedTv): SavedTvs => ({

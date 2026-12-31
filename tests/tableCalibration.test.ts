@@ -1,6 +1,6 @@
 import {
-    barLength, inchLines, looksTheSame, NO_TVS, parseInches, parseSavedTvs, roughPixelsPerInch, tapedPixelsPerInch, tenSquares,
-    tvInUse, withoutTv, withTv,
+    barLength, barLengths, inchLines, looksTheSame, NO_TVS, parseInches, parseSavedTvs, roughPixelsPerInch, tapedPixelsPerInch, tenSquares,
+    tvInUse, withInUse, withoutTv, withTv,
 } from '../src/table/src/calibration';
 
 describe('inches as typed', () => {
@@ -93,6 +93,10 @@ describe('the ten squares to measure', () => {
 
 const look = { devicePixelRatio: 1, screen: { width: 3840, height: 2160 }, fullScreen: { width: 3840, height: 2160 } };
 
+it('has a bar to measure each way', () => {
+    expect(barLengths(look)).toEqual({ across: 3456, down: 1944 });
+});
+
 describe('whether the screen has changed since it was calibrated', () => {
     it('has not if it looks the same', () => {
         expect(looksTheSame(look, structuredClone(look))).toBe(true);
@@ -129,7 +133,7 @@ describe('the TVs a browser remembers', () => {
     });
 
     it('can be switched between, and forgotten', () => {
-        expect(tvInUse({ ...both, inUse: 'Den' })).toEqual(den);
+        expect(tvInUse(withInUse(both, 'Den'))).toEqual(den);
         const forgotten = withoutTv(both, 'Club');
         expect(forgotten.tvs).toEqual([den]);
         // never silently a TV of another size

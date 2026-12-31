@@ -1,5 +1,6 @@
-// What /dm and the Tabletop Display tell each other while the TV is calibrated. They are two windows of one browser, so
-// it goes straight from one to the other, not through the server: it is about the screen, not the table.
+// What /dm and the Tabletop Display tell each other about the TV's screen, and the pattern to measure on it. They are two
+// windows of one browser, so it goes straight from one to the other. That is no exception to ADR 0005, under which every
+// table event goes through the server: this is about the screen, and says nothing of the Campaign.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PixelsPerInch, ScreenLook } from './calibration';
 
@@ -22,8 +23,6 @@ export const useDisplayLink = (campaignID: string) => {
     const showing = useRef(false);
 
     const showPattern = useCallback((pattern: Pattern | null) => {
-        // so that another /dm doesn't clear this one's
-        if (!pattern && !showing.current) return;
         showing.current = pattern !== null;
         channel.current?.postMessage({ type: 'pattern', pattern } satisfies ToDisplay);
     }, []);
@@ -31,10 +30,16 @@ export const useDisplayLink = (campaignID: string) => {
     useEffect(() => {
         const opened = openChannel(campaignID);
         channel.current = opened;
-        opened.onmessage = ({ data }: MessageEvent<ToDisplay | ToDm>) => { if (data.type === 'look') setLook(data.look); };
+        opened.onmessage = ({ data }: MessageEvent<ToDisplay | ToDm>) => {
+            if (data.type !== 'look') return;
+            setLook(data.look);
+            // one has closed, but another may still be open
+            if (!data.look) opened.postMessage({ type: 'ask-look' } satisfies ToDisplay);
+        };
         opened.postMessage({ type: 'ask-look' } satisfies ToDisplay);
 
-        const clear = () => showPattern(null);
+        // only its own, as another /dm may be measuring
+        const clear = () => { if (showing.current) showPattern(null); };
         window.addEventListener('pagehide', clear);
         return () => {
             clear();
@@ -59,7 +64,7 @@ const currentLook = (): ScreenLook => ({
 });
 
 // For the Tabletop Display: tells /dm what its screen looks like whenever that changes, and gives the pattern to show.
-export const useCalibrationPattern = (campaignID: string): Pattern | null => {
+export const useLinkToDm = (campaignID: string): Pattern | null => {
     const [pattern, setPattern] = useState<Pattern | null>(null);
 
     useEffect(() => {
