@@ -582,6 +582,35 @@ describe('delete-character', () => {
     });
 });
 
+describe('a character event', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const character = { _id: new ObjectId().toString(), name: 'Bramble', playerID: playerID.toString() };
+
+    it.each<[string, () => object]>([
+        ['change-character', () => ({ roomID: campaignID, to: 'owner', character })],
+        ['add-character', () => ({ roomID: campaignID, character })],
+        ['delete-character', () => ({ roomID: campaignID, characterID: character._id, isNPC: false })],
+    ])("is logged and dropped when the Campaign can't be read, and the socket's next one still arrives: %s", async (event, data) => {
+        const owner = await joined(ownerID);
+        const player = await joined(playerID);
+        const ownerGot = received(owner, event);
+        const logged = jest.spyOn(logger, 'error');
+        // the socket has joined, so the next read is the event's
+        jest.spyOn(Collection.prototype, 'findOne').mockRejectedValueOnce(<never> new Error('database unavailable'));
+
+        player.emit(event, data());
+        await settle();
+
+        expect(ownerGot).toEqual([]);
+        expect(logged).toHaveBeenCalledWith(expect.objectContaining({ error: expect.any(Error), userID: playerID }), expect.stringContaining(event));
+
+        player.emit(event, data());
+        await settle();
+        expect(ownerGot).toHaveLength(1);
+    });
+});
+
 describe('socket ids', () => {
     it("are never used to address anyone: ack-join and ack-owner-join are not relayed, and joins are not announced", async () => {
         const player = await joined(playerID);

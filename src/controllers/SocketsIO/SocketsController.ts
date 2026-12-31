@@ -82,6 +82,18 @@ export default class SocketsController {
         }
     }
 
+    // Runs a character event's handler; if it fails, such as on a database read, the event is logged and dropped.
+    // Never rejects: nothing catches an event's rejection, and an unhandled one stops Codex.
+    private async logAndDropOnFailure(socket: CodexSocket, event: string, roomID: unknown, run: () => Promise<void>) {
+        try {
+            await run();
+        }
+        catch (error) {
+            const userID = dataOf(socket).user._id;
+            logger.error({ error, userID, roomID, event }, `dropped '${event}' of user '${userID}': it failed`);
+        }
+    }
+
     // Sends a character to the sockets the addressee has in the room, other than the sending one.
     private async relayCharacter(socket: CodexSocket, event: string, data: { roomID?: unknown, to?: Addressee, character?: unknown } | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, event);
@@ -95,14 +107,19 @@ export default class SocketsController {
     }
 
     public async changeCharacter(socket: CodexSocket, data: Partial<ChangeCharacterEmit> | undefined) {
-        await this.relayCharacter(socket, 'change-character', data);
+        await this.logAndDropOnFailure(socket, 'change-character', data?.roomID, () => this.relayCharacter(socket, 'change-character', data));
     }
 
     public async addCharacter(socket: CodexSocket, data: Partial<AddCharacterEmit> | undefined) {
-        await this.relayCharacter(socket, 'add-character', { ...data, to: 'owner' });
+        await this.logAndDropOnFailure(socket, 'add-character', data?.roomID, () => this.relayCharacter(socket, 'add-character', { ...data, to: 'owner' }));
     }
 
     public async deleteCharacter(socket: CodexSocket, data: Partial<DeleteCharacterEmit> | undefined) {
+        await this.logAndDropOnFailure(socket, 'delete-character', data?.roomID, () => this.relayDeletion(socket, data));
+    }
+
+    // Tells the Campaign Owner, the sender and the Player it names, if the sender may address them, of a deleted character.
+    private async relayDeletion(socket: CodexSocket, data: Partial<DeleteCharacterEmit> | undefined) {
         const roomID = this.joinedRoom(socket, data?.roomID, 'delete-character');
         const people = roomID && await this.getCampaignPeople(roomID);
         if (!roomID || !people) {
@@ -149,8 +166,22 @@ export default class SocketsController {
         }
     }
 
-    // Puts the socket in the Campaign's room if its User is the Campaign Owner or a Player; events are addressed to people in that room.
+    // Answers 'join-room'. A failed read is answered 'failed', never thrown: an unhandled rejection stops Codex.
     public async joinRoom(socket: CodexSocket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
+        try {
+            await this.checkAndJoin(socket, data, ack);
+        }
+        catch (error) {
+            const userID = dataOf(socket).user._id.toString();
+            logger.error({ error, userID, roomID: data?.roomID }, `could not let user '${userID}' join a socket room`);
+            // nobody stays in the room unchecked; only a Campaign's room, never one of the socket's own, such as its User's
+            if (typeof data?.roomID === 'string' && ObjectId.isValid(data.roomID)) socket.leave(data.roomID);
+            ack({ ok: false, code: 'failed' });
+        }
+    }
+
+    // Puts the socket in the Campaign's room if its User is the Campaign Owner or a Player; events are addressed to people in that room.
+    private async checkAndJoin(socket: CodexSocket, data: Partial<JoinRoomEmit> | undefined, ack: (answer: JoinRoomAck) => void) {
         const userID = dataOf(socket).user._id.toString();
         const refuse = () => {
             logger.info({ userID, roomID: data?.roomID }, `user '${userID}' refused socket room: not in the campaign`);

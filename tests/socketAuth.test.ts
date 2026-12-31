@@ -1,13 +1,14 @@
 import { createServer, Server as HttpServer } from 'http';
 import { AddressInfo } from 'net';
 import jwt from 'jsonwebtoken';
-import { ObjectId } from 'mongodb';
+import { Collection, ObjectId } from 'mongodb';
 import { Server } from 'socket.io';
 import { io as connectClient, ManagerOptions, Socket as ClientSocket, SocketOptions } from 'socket.io-client';
 import { sessionRoom, setUpSockets, userRoom } from '../src/sockets';
 import { signAccessToken } from '../src/util/accessToken';
 import { signingKeys } from '../src/util/signingKeys';
 import { getCollection } from '../src/db/Mongo';
+import logger from '../src/logger';
 import { insertSession, makeSocketToken, makeToken, useTestDB } from './helpers';
 
 useTestDB();
@@ -189,5 +190,53 @@ describe('joining a Campaign room', () => {
 
         expect(await join(stranger, { roomID: campaignID })).toEqual({ ok: false, code: 'not_in_campaign' });
         expect(stranger.connected).toBe(true);
+    });
+
+    describe('while the database is failing', () => {
+        afterEach(() => jest.restoreAllMocks());
+
+        // Fails one read of a Campaign, counted from 1, and lets every other read through.
+        const failCampaignRead = (nth: number) => {
+            const findOne = Collection.prototype.findOne;
+            let reads = 0;
+            jest.spyOn(Collection.prototype, 'findOne').mockImplementation(async function (this: Collection, ...args: any[]) {
+                if (this.collectionName === 'campaigns' && ++reads === nth) throw new Error('database unavailable');
+                return (<any> findOne).apply(this, args);
+            });
+        };
+
+        it("answers failed when the Campaign can't be read, logs it, and lets the same socket join later", async () => {
+            const owner = await connected(ownerID);
+            const logged = jest.spyOn(logger, 'error');
+            failCampaignRead(1);
+
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: false, code: 'failed' });
+
+            expect(await roomsOf(owner)).not.toContain(campaignID);
+            expect(logged).toHaveBeenCalledWith(expect.objectContaining({ error: expect.any(Error), userID: ownerID.toString() }), expect.stringContaining('join'));
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: true });
+        });
+
+        it("answers failed and takes the socket back out when the Campaign can't be read again after it joined", async () => {
+            const owner = await connected(ownerID);
+            const logged = jest.spyOn(logger, 'error');
+            failCampaignRead(2);
+
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: false, code: 'failed' });
+
+            expect(await roomsOf(owner)).not.toContain(campaignID);
+            expect(logged).toHaveBeenCalledWith(expect.objectContaining({ error: expect.any(Error), userID: ownerID.toString() }), expect.stringContaining('join'));
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: true });
+        });
+
+        it("answers failed and takes out a socket that was already in the room when it joins again", async () => {
+            const owner = await connected(ownerID);
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: true });
+            failCampaignRead(1);
+
+            expect(await join(owner, { roomID: campaignID })).toEqual({ ok: false, code: 'failed' });
+
+            expect(await roomsOf(owner)).not.toContain(campaignID);
+        });
     });
 });

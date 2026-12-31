@@ -18,16 +18,24 @@ export const createSocketConnectErrorHandler = (deps: SocketConnectErrorDeps) =>
 };
 
 // The server's answer to 'join-room'. It checks the joining User against the Campaign once, at join.
-export type JoinRoomAck = { ok: true } | { ok: false, code: 'not_in_campaign' };
+// 'failed' means it could not check, which says nothing about whether the User is in the Campaign.
+export type JoinRoomAck = { ok: true } | { ok: false, code: 'not_in_campaign' | 'failed' };
 
 export interface JoinRoomAckDeps {
     onNotInCampaign: () => void;
+    onFailed: () => void;
 }
+
+// How long to wait before joining again when the server could not check the join.
+export const JOIN_RETRY_MS = 3000;
 
 export const createJoinRoomAckHandler = (deps: JoinRoomAckDeps) => (ack: JoinRoomAck) => {
     // 'in' rather than ok, as the client's tsconfig does not narrow on discriminants
     if ('code' in ack && ack.code === 'not_in_campaign') {
         deps.onNotInCampaign();
+    }
+    else if ('code' in ack && ack.code === 'failed') {
+        deps.onFailed();
     }
 };
 
@@ -39,7 +47,7 @@ export interface CampaignSocket {
     disconnect(): unknown;
 }
 
-export interface CampaignSocketDeps extends SocketConnectErrorDeps, JoinRoomAckDeps {
+export interface CampaignSocketDeps extends SocketConnectErrorDeps, Omit<JoinRoomAckDeps, 'onFailed'> {
     roomID: string;
     // the existing refresh flow; true if it got a new access token
     refresh: () => Promise<boolean>;
@@ -50,7 +58,8 @@ export interface CampaignSocketDeps extends SocketConnectErrorDeps, JoinRoomAckD
 // When the server ends the socket because its access token expired (it says 'token-expired' first), or refuses a
 // connect with invalid_token, the client refreshes once and connects again; if the refresh fails it signs out.
 // Any other server-side disconnect, such as the Session ending, is final.
-// Every connect joins the Campaign's room again: the server keeps nothing else per socket.
+// Every connect joins the Campaign's room again: the server keeps nothing else per socket. A join the server could not
+// check is tried again until it can.
 // The socket ends for good when the Campaign screen closes it, or when the User is no longer in the Campaign (refused at
 // join, kicked, or the Campaign deleted), so an old socket never refreshes or joins again behind another screen.
 export const wireCampaignSocket = (socket: CampaignSocket, deps: CampaignSocketDeps) => {
@@ -61,14 +70,27 @@ export const wireCampaignSocket = (socket: CampaignSocket, deps: CampaignSocketD
     // refused until the User has done the forced Password Change; passwordChanged connects again
     let awaitingPasswordChange = false;
 
+    // set while waiting to join again after a join the server could not check
+    let joinRetry: ReturnType<typeof setTimeout> | undefined;
+
     const close = () => {
         closed = true;
+        clearTimeout(joinRetry);
         socket.disconnect();
     };
 
     const notInCampaign = () => {
         close();
         deps.onNotInCampaign();
+    };
+
+    const join = () => {
+        socket.emit('join-room', { roomID: deps.roomID }, createJoinRoomAckHandler({
+            onNotInCampaign: notInCampaign,
+            onFailed: () => {
+                if (!closed) joinRetry = setTimeout(join, JOIN_RETRY_MS);
+            },
+        }));
     };
 
     const refreshAndReconnect = async () => {
@@ -90,7 +112,7 @@ export const wireCampaignSocket = (socket: CampaignSocket, deps: CampaignSocketD
         awaitingPasswordChange = false;
         tokenExpired = false;
         refreshed = false;
-        socket.emit('join-room', { roomID: deps.roomID }, createJoinRoomAckHandler({ onNotInCampaign: notInCampaign }));
+        join();
     });
 
     // the server has taken this socket out of the Campaign's room; there is nothing left to show
@@ -102,6 +124,8 @@ export const wireCampaignSocket = (socket: CampaignSocket, deps: CampaignSocketD
     });
 
     socket.on('disconnect', (reason: string) => {
+        // the next connect joins anyway
+        clearTimeout(joinRetry);
         if (tokenExpired && reason === 'io server disconnect') {
             refreshAndReconnect();
         }
