@@ -18,7 +18,8 @@ export const createSocketConnectErrorHandler = (deps: SocketConnectErrorDeps) =>
 };
 
 // The server's answer to 'join-room'. It checks the joining User against the Campaign once, at join.
-export type JoinRoomAck = { ok: true } | { ok: false, code: 'not_in_campaign' };
+// 'failed' means it could not check, which says nothing about whether the User is in the Campaign.
+export type JoinRoomAck = { ok: true } | { ok: false, code: 'not_in_campaign' | 'failed' };
 
 export interface JoinRoomAckDeps {
     onNotInCampaign: () => void;

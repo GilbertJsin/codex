@@ -4,4 +4,4 @@ export default interface JoinRoomEmit {
 }
 
 // The answer to 'join-room', through its acknowledgement callback.
-export type JoinRoomAck = { ok: true } | { ok: false, code: 'not_in_campaign' };
+export type JoinRoomAck = { ok: true } | { ok: false, code: 'not_in_campaign' | 'failed' };
