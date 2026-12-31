@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Api } from './api';
+import CalibrationPattern from './CalibrationPattern';
+import { useLinkToDm } from './displayLink';
 import { useControlsShown, useFullScreen, useIgnoredInput, useScreenAwake } from './displayWindow';
 import GridLines from './GridLines';
 import { useTable } from './useTable';
@@ -45,18 +47,20 @@ const MapImage = ({ map }: { map: ShownMap }) => {
 // the connection has already cleared the screen; this closes it too, which browsers only allow if /dm opened it
 const close = () => window.close();
 
-// The Tabletop Display: nothing but the map and its grid, as it lies flat on the table under the Bases, and a button for setting the
-// window up that is only there while the mouse moves.
+// The Tabletop Display: nothing but the map and its grid, as it lies flat on the table under the Bases, a pattern
+// to measure while it is calibrated, and a button for setting the window up that is only there while the mouse moves.
 const TabletopDisplay = ({ campaignID, api }: Props) => {
     const { state } = useTable('display', campaignID, api, close);
     const { isFullScreen, toggle } = useFullScreen();
     const controlsShown = useControlsShown();
+    const pattern = useLinkToDm(campaignID);
     useIgnoredInput();
     useScreenAwake();
 
     return (
         <main className={controlsShown ? 'tabletop' : 'tabletop idle'}>
             {state?.shownMap && <MapImage key={state.shownMap.revision} map={state.shownMap} />}
+            {pattern && <CalibrationPattern pattern={pattern} />}
             {controlsShown && (
                 <button type="button" onClick={toggle}>{isFullScreen ? 'Exit full screen' : 'Full screen'}</button>
             )}
