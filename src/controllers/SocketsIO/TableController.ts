@@ -5,13 +5,13 @@ import { getCollection } from "../../db/Mongo";
 import Campaign from "../../interfaces/Campaign";
 import MapDB from "../../interfaces/MapDB";
 import { dataOf, SocketData } from "../../interfaces/SocketIO";
-import { MapGrid, OwnerTable, PlayersTable, TableAnswer, TableChannel, TableFacts, TableNotices, TableRequests, TableSnapshot } from "../../interfaces/TableEvents";
+import { DisplayView, MapGrid, OwnerTable, PlayersTable, TableAnswer, TableChannel, TableFacts, TableNotices, TableRequests, TableSnapshot } from "../../interfaces/TableEvents";
 import logger from "../../logger";
 import { CampaignRemoval } from "../../services/campaignRemovals";
-import { clearShownMap, findShownMap, setMapGrid, setShownMap, unsetShownMap } from "../../services/maps";
+import { clearShownMap, findShownMap, setMapGrid, setMapView, setShownMap, unsetShownMap } from "../../services/maps";
 import { CampaignRole, campaignRole } from "../../util/campaignRole";
 import { mapFileUrl } from "../../util/mapFileLink";
-import { mapGrid } from "../../util/mapGrid";
+import { mapGrid, mapView } from "../../util/mapGrid";
 import { DataOf, TABLE_REQUESTS } from "../../util/tableRequests";
 import { createTaskQueues } from "../../util/taskQueues";
 
@@ -49,6 +49,7 @@ export default class TableController {
         this.onRequest(socket, 'get-snapshot', CHANNELS, (campaignID, channel) => this.getSnapshot(campaignID, channel));
         this.onRequest(socket, 'show-map', ['owner'], (campaignID, _, { mapID }) => this.showMap(campaignID, mapID));
         this.onRequest(socket, 'set-grid', ['owner'], (campaignID, _, { mapID, grid }) => this.setGrid(campaignID, mapID, grid));
+        this.onRequest(socket, 'set-view', ['owner'], (campaignID, _, { mapID, view }) => this.setView(campaignID, mapID, view));
 
         socket.on('disconnect', () => {
             const joined = dataOf(socket).table;
@@ -181,6 +182,16 @@ export default class TableController {
         return { ok: true };
     }
 
+    private async setView(campaignID: string, mapID: string, view: DisplayView): Promise<TableAnswer> {
+        const result = await setMapView(new ObjectId(campaignID), new ObjectId(mapID), view);
+        if (result === 'no-map') return { ok: false, code: 'no_such_map' };
+        if (result === 'not-to-scale') return { ok: false, code: 'not_to_scale' };
+        if (result === 'no-grid') return { ok: false, code: 'no_grid' };
+
+        if (await this.ifShown(campaignID, mapID)) this.publish(campaignID, (room, seq) => room.emit('view-changed', { seq, view }));
+        return { ok: true };
+    }
+
     private async ifShown(campaignID: string, mapID: string): Promise<MapDB | null> {
         const shown = await findShownMap(new ObjectId(campaignID));
         return shown?._id.toString() === mapID ? shown : null;
@@ -204,6 +215,7 @@ export default class TableController {
             width: map.width,
             height: map.height,
             grid: mapGrid(map),
+            view: mapView(map),
         };
         return channel === 'owner' ? { shownMap, displayConnected: this.table(campaignID).displayConnected } : { shownMap };
     }

@@ -80,6 +80,22 @@ describe('a table screen', () => {
         expect(await dm.table.setGrid(new ObjectId().toString(), grid)).toBe(false);
     });
 
+    it("follows the shown map's view when it is sent, and has it again after a reload", async () => {
+        const grid = { x: 0, y: 0, width: 5, height: 5, drawn: false, colour: '#000000', strength: 0.5 };
+        const view = { x: 2, y: 1, rotation: 270 } as const;
+        const [dm, tv] = [await live('owner'), await live('display')];
+        await dm.table.setGrid(server.crypt, grid);
+        await dm.table.showMap(server.crypt);
+
+        expect(await dm.table.setView(server.crypt, view)).toBe(true);
+        await until(() => tv.view.state?.shownMap?.view != null && dm.view.state?.shownMap?.view != null);
+
+        expect(tv.view.state?.shownMap).toMatchObject({ id: server.crypt, grid, view });
+        expect(dm.view.state?.shownMap).toMatchObject({ id: server.crypt, grid, view });
+        expect((await live('display')).view.state?.shownMap).toMatchObject({ view });
+        expect(await dm.table.setView(server.tower, view)).toBe(false);
+    });
+
     it('says when a map could not be shown', async () => {
         const dm = await live('owner');
 

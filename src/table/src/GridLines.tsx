@@ -10,12 +10,12 @@ interface Props {
     children?: ReactNode;
 }
 
-// A map's grid lines, to lay over its image. Fits itself into its box just as object-fit: contain fits the image, and
+// A map's grid lines, to lay over its image. Fills the same box as the image, which a TV with oblong pixels stretches, and
 // draws each line on its own: a repeated pattern could be rounded to whole pixels, and drift across the map.
 const GridLines = ({ image, grid, colour, strength, children }: Props) => {
     const lines = grid && gridLines(grid, image);
     return (
-        <svg className="grid-lines" viewBox={`0 0 ${image.width} ${image.height}`} aria-hidden="true">
+        <svg className="grid-lines" viewBox={`0 0 ${image.width} ${image.height}`} preserveAspectRatio="none" aria-hidden="true">
             {lines && (
                 <g stroke={colour} opacity={strength}>
                     {lines.down.map(x => <line key={`x${x}`} x1={x} x2={x} y1={0} y2={image.height} />)}

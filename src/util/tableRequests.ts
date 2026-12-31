@@ -22,9 +22,18 @@ const grid = z.object({
     strength: z.number().min(0).max(1),
 });
 
+const squareNumber = z.number().int().min(-100_000).max(100_000);
+
+const view = z.object({
+    x: squareNumber,
+    y: squareNumber,
+    rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+});
+
 export const TABLE_REQUESTS: { [Name in keyof TableRequests]: z.ZodType<DataOf<Name>> } = {
     'join-table': z.object({ campaignID: id, channel: z.enum(['owner', 'players', 'display']) }),
     'get-snapshot': z.object({}),
     'show-map': z.object({ mapID: id.nullable() }),
     'set-grid': z.object({ mapID: id, grid }),
+    'set-view': z.object({ mapID: id, view }),
 };

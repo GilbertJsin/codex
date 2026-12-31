@@ -1,5 +1,5 @@
 import { ObjectId } from "mongodb";
-import { MapGrid } from "./TableEvents";
+import { DisplayView, MapGrid } from "./TableEvents";
 
 // to-scale: 1 square is 1 inch on the Tabletop Display. fit-to-screen: a world map or picture, with no grid, Bases or Miniatures.
 export const MAP_KINDS = ['to-scale', 'fit-to-screen'] as const;
@@ -25,4 +25,6 @@ export default interface MapDB {
     revision: string,
     // Not there until it is set. Kept while the map is fit-to-screen, which has none, in case it is changed back: read it with mapGrid (util/mapGrid.ts).
     grid?: MapGrid,
+    // the same goes for the part of it on the Tabletop Display: read it with mapView
+    view?: DisplayView,
 }

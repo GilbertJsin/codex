@@ -3,7 +3,7 @@
 // whenever it reconnects or finds that it missed one. Like src/client/src/socketAuth.ts, it refreshes the access token
 // when that is what ended or refused the socket; any other disconnect by the server means the Session is over.
 import type { Refreshed } from './api';
-import type { MapGrid, TableAnswer, TableChannel, TableOn, TableSnapshot } from '../../interfaces/TableEvents';
+import type { DisplayView, MapGrid, TableAnswer, TableChannel, TableOn, TableSnapshot } from '../../interfaces/TableEvents';
 
 const ANSWER_WITHIN = 5000;
 
@@ -131,6 +131,8 @@ export const connectTable = <Channel extends TableChannel>(
     socket.on('map-shown', (fact: TableSnapshot<State>) => receive(fact.seq, () => fact.state));
     socket.on('grid-changed', (fact: { seq: number, grid: MapGrid }) =>
         receive(fact.seq, state => ({ ...state, shownMap: state.shownMap && { ...state.shownMap, grid: fact.grid } })));
+    socket.on('view-changed', (fact: { seq: number, view: DisplayView }) =>
+        receive(fact.seq, state => ({ ...state, shownMap: state.shownMap && { ...state.shownMap, view: fact.view } })));
     socket.on('display-connected', (fact: { seq: number, connected: boolean }) =>
         receive(fact.seq, state => ({ ...state, displayConnected: fact.connected })));
 
@@ -169,9 +171,10 @@ export const connectTable = <Channel extends TableChannel>(
 
     return {
         close,
-        // The Campaign Owner's only, both of these; null to show no map any more.
+        // The Campaign Owner's only, all of these; null to show no map any more.
         showMap: (mapID: string | null) => request('show-map', { mapID }),
         setGrid: (mapID: string, grid: MapGrid) => request('set-grid', { mapID, grid }),
+        setView: (mapID: string, view: DisplayView) => request('set-view', { mapID, view }),
     };
 };
 
